@@ -1,20 +1,48 @@
-# Local conda environment
+# Virtual environments
+.venv/
 .conda/
+venv/
+env/
 
-# Python
+# Python bytecode and caches
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
 
-# Streamlit / editor / Claude local settings
+# Packaging and build output
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+pip-wheel-metadata/
+
+# Test and coverage output
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+nosetests.xml
+
+# Environment and local secrets
+.env
+.env.*
+!.env.example
 .streamlit/secrets.toml
+
+# Editors and local tooling
 .claude/
+.agents/
 .vscode/
 .idea/
 
-# OS
-Thumbs.db
+# OS generated files
 .DS_Store
+Thumbs.db
 
-# Exported results
+# Exported reports
 trailing_stop_*.csv
