@@ -21,23 +21,51 @@ Wie die Zahlen hergeleitet werden, ist in [docs/METHODIK.md](docs/METHODIK.md) b
 
 ## Einrichtung
 
-Voraussetzung ist [Miniconda/Anaconda](https://docs.conda.io/). Die Umgebung liegt im Projektordner (`.conda/`).
+### Mit uv
+
+Installiere [uv](https://docs.astral.sh/uv/) und Python 3.12 oder neuer. Im Projektordner installierst du die Laufzeitabhängigkeiten mit:
+
+```powershell
+uv sync --locked
+```
+
+Für Entwicklung und Tests:
+
+```powershell
+uv sync --locked --extra dev
+```
+
+### Alternativ: Conda
+
+Für diese Option benötigst du [Miniconda/Anaconda](https://docs.conda.io/). Die Umgebung liegt im Projektordner (`.conda/`).
 
 ```powershell
 conda env create -p .\.conda -f environment.yml
 ```
 
-Die Umgebung braucht etwa 1–1,5 GB Speicherplatz.
+Die Conda-Umgebung braucht etwa 1–1,5 GB Speicherplatz.
 
 ## App starten
+
+```powershell
+uv run --locked streamlit run app.py
+```
+
+Die App öffnet sich unter http://localhost:8501.
+
+Für Conda:
 
 ```powershell
 .\.conda\python.exe -m streamlit run app.py
 ```
 
-Die App öffnet sich unter http://localhost:8501.
-
 ## Tests ausführen
+
+```powershell
+uv run --locked --extra dev pytest -q tests
+```
+
+Für Conda:
 
 ```powershell
 .\.conda\python.exe -m pytest -q tests
