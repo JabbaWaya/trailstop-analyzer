@@ -20,6 +20,13 @@ Ein Stop mit Abstand $d$ unter einem Hoch $P$ liegt bei $P\,(1-d)$.
 
 ## 2. Ausgangsdaten – Abschnitt I (`trailstop/stats.py`)
 
+Das Kursdiagramm zeigt 1, 2 oder 3 Jahre unabhängig von der Modellhistorie. Die
+fünf größten Drawdowns werden aus Schlusskursen ermittelt. Eine Episode beginnt am
+bisherigen Hoch, endet bei einer Erholung zu diesem Hoch und reicht andernfalls bis
+zum letzten verfügbaren Datum. Die Tabelle und die farbigen Chartabschnitte nutzen
+dieselben Episoden; die Dauer zählt Handelstage vom Hoch bis zum Tief. Der
+1-Jahres-Abgleich für Stops verwendet weiterhin Intraday-Hochs und -Tiefs.
+
 | Kennzahl | Definition |
 |---|---|
 | Aktueller Kurs $S_0$ | Letzter Schlusskurs |
@@ -35,7 +42,7 @@ $$\big(r_t,\ h_t,\ l_t\big) = \Big(\ln\tfrac{C_t}{C_{t-1}},\ \ln\tfrac{H_t}{C_{t
 
 So bleiben echte Tagesspannen, Kurslücken und Fat Tails mit der Rendite des jeweiligen Tages verbunden.
 
-## 3. Formeln – Abschnitt II (`trailstop/analytic.py`)
+## 3. Hintergrundformeln (`trailstop/analytic.py`)
 
 Alle Formeln setzen eine driftlose Brownsche Bewegung des Log-Kurses mit Tagesvolatilität $\sigma_{Tag}$ voraus (aus der gewählten *Vola-Basis*).
 
@@ -55,6 +62,10 @@ $$P\Big(\min_{t\le T}\ln\tfrac{S_t}{S_0} \le -b\Big) = 2\,\Phi\Big(-\frac{b}{\si
 \;\Rightarrow\; z = \Phi^{-1}\big(1-\tfrac{\alpha}{2}\big),\quad b = z\,\sigma_T$$
 
 $z = 1{,}960$ bei 95 %, $2{,}576$ bei 99 %. Das ist die in der ursprünglichen Aufgabe beschriebene Methode. Sie ist exakt für einen **festen** Stop unter dem heutigen Kurs.
+
+Diese Formel bleibt als mathematischer Hintergrund dokumentiert, wird aber nicht als
+Trailing-Stop-Modell in der App angeboten oder mit den Trailing-Stop-Modellen
+verglichen.
 
 ### 3.4 Nachlaufender Stop: Satz von Lévy
 
@@ -115,11 +126,12 @@ Ein Stop mit Log-Abstand $b$ ist bis Tag $t$ genau dann ausgelöst, wenn $DD_t \
 | Halbwertszeit | Erster Tag $t$, an dem der **Median** von $DD_t$ über alle Pfade $\ge b$ ist; „> D“, falls nie innerhalb der Simulationslänge |
 | P(1-Jahres-MDD ≥ realer MDD) | Anteil der Pfade mit $DD_{252} \ge \ln\big(1/(1-\text{MDD}_{real})\big)$, mit dem Hoch→Tief-Drawdown |
 
-## 6. Abschnitte III und IV (`trailstop/report.py`, `app.py`)
+## 6. Bericht (`trailstop/report.py`, `app.py`)
 
-- **Leitmodell:** Jede der drei Simulationen und beide Formeln sind wählbar. Alle Ergebnisse laufen über eine gemeinsame Schnittstelle (`ModelView`: Stop, Wahrscheinlichkeit, Kurve, Halbwertszeit), sodass Tabellen und Diagramme Simulationen und Formeln gleich behandeln.
-- **Max-Drawdown-Abgleich:** Verhältnis Stop-Abstand / realer 1-Jahres-Max-Drawdown; ob der Stop im letzten Jahr ausgelöst hätte; Wahrscheinlichkeit je Modell, dass ein 1-Jahres-Pfad den realen Max-Drawdown erreicht (bei der Formel für den festen Stop ist das die Wahrscheinlichkeit, so weit unter den heutigen Kurs zu fallen, nicht unter ein laufendes Hoch).
-- **Fazit-Tabelle:** der berechnete Abstand $d^*$ sowie $\text{round}(d^*)$ und $\pm 1$, $\pm 2$ Prozentpunkte (Werte ≤ 0 entfallen). Je Zeile: Stop-Kurs $S_0(1-d)$, Auslösewahrscheinlichkeit innerhalb von $T$ Tagen und Halbwertszeit des Leitmodells; der aufklappbare Vergleich ergänzt dieselben Werte für alle übrigen Modelle.
+- **Geeignete Modelle:** Markov-Kette, Block-Bootstrap, GBM-Monte-Carlo und die Lévy-Formel als analytische Referenz. Das Reflexionsprinzip für den festen Stop ist kein auswählbares Modell. Die gemeinsame Schnittstelle `ModelView` liefert Stop-Abstand, Wahrscheinlichkeit, Kurve, Halbwertszeit und Drawdown-Wahrscheinlichkeit.
+- **II. TLDR:** Eine Modellübersicht zeigt empfohlenen Abstand, ersten Stop-Kurs, Auslösewahrscheinlichkeit im gewählten Zeitraum und Halbwertszeit je Modell. Die zweite Tabelle enthält mindestens fünf aufeinanderfolgende ganze Prozentabstände, die die Modell-Empfehlungen umfassen. Sie zeigt Stop-Kurs und Wahrscheinlichkeiten des Leitmodells für 10, 21, 63 und 126 Handelstage sowie dessen Halbwertszeit.
+- **III. Modellergebnisse:** Das gemeinsame Diagramm vergleicht die Auslösewahrscheinlichkeiten nach Stop-Abstand. Ein Tab je geeignetem Modell erläutert Annahmen und zeigt passende Ergebnisse. Simulationsmodelle zeigen unter anderem die Verteilung des maximalen Ein-Jahres-Drawdowns; der Markov-Tab zeigt zusätzlich die Übergangsmatrix.
+- **IV. Gegenrechnungen:** Halbwertszeit und Auslösekurve über die Zeit sowie Abgleich mit dem realen 1-Jahres-Max-Drawdown. Dieser verwendet weiterhin den intraday-basierten Drawdown $1-L_t/\max_{s\le t}H_s$.
 
 ## 7. Validierung (`tests/test_core.py`)
 
@@ -129,9 +141,10 @@ Ein Stop mit Log-Abstand $b$ ist bis Tag $t$ genau dann ausgelöst, wenn $DD_t \
 - Ein fein diskretisierter driftloser Zufallspfad (40 Schritte je Tag) und die tägliche GBM mit Brownscher-Brücke-Spannen reproduzieren beide die Lévy-Wahrscheinlichkeit für den nachlaufenden Stop.
 - Quantil-basierter Stop und empirische Auslösewahrscheinlichkeit stimmen überein; Zeilen der Markov-Matrix summieren auf 1; Bootstrap ohne Trend hat Mittelwert null.
 - Erkennung von Hoch und Tief beim Max-Drawdown, deutscher CSV-Import, Basiskennzahlen.
+- Ranking getrennter Schlusskurs-Drawdown-Episoden und ihre Dauer in Handelstagen.
 
 ## 8. Warum die Methoden unterschiedliche Ergebnisse liefern
 
-- **Fest vs. nachlaufend:** Das Reflexionsprinzip gilt für einen Stop, der sich nicht bewegt. Ein Trailing Stop wird häufiger ausgelöst und braucht daher einen größeren Abstand ($z \approx 2{,}24$ statt 1,96 bei 95 %).
+- **Fest vs. nachlaufend:** Das Reflexionsprinzip gilt für einen Stop, der sich nicht bewegt. Ein Trailing Stop wird häufiger ausgelöst und braucht daher einen größeren Abstand ($z \approx 2{,}24$ statt 1,96 bei 95 %). Der feste Stop bleibt Hintergrundinformation und ist kein aktiver Modellvergleich in der App.
 - **Vola-Basis:** Formeln und GBM verwenden die unter *Vola-Basis* gewählte Volatilität (Standard: letztes Jahr). Markov-Kette und Bootstrap nutzen immer die ganze Modellhistorie (Standard: 3 Jahre). War das letzte Jahr volatiler als der 3-Jahres-Schnitt, ergeben die Formeln größere Abstände als diese beiden Simulationen, und umgekehrt.
 - **Fat Tails und Cluster:** Bootstrap und Markov-Kette verwenden echte Tage, enthalten also gelegentliche große Bewegungen sowie ruhige und volatile Phasen. Die Markov-Kette startet zudem im heutigen Zustand: Nach einem starken Verlusttag ergibt sich ein größerer Abstand als in einem ruhigen Markt.

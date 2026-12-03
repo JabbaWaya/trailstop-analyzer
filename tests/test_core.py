@@ -18,7 +18,16 @@ from trailstop.models import (
     simulate_gbm,
     simulate_markov,
 )
-from trailstop.stats import compute_base_stats, max_drawdown
+from trailstop.report import (
+    ALL_MODELS,
+    MODEL_LEVY,
+    ModelView,
+    distance_grid,
+    drawdown_table,
+    model_recommendations,
+    tldr_distance_table,
+)
+from trailstop.stats import compute_base_stats, max_drawdown, top_drawdowns
 
 
 def test_isin_checksum():
@@ -108,6 +117,127 @@ def test_max_drawdown_peak_to_trough():
     dd = max_drawdown(s, s)
     assert dd.depth == pytest.approx(1 - 80 / 120)
     assert dd.peak_price == 120 and dd.trough_price == 80
+    assert dd.duration_days == 3
+
+
+def test_top_drawdowns_returns_distinct_episodes_in_depth_order():
+    dates = pd.bdate_range("2024-01-01", periods=9)
+    close = pd.Series([100, 90, 80, 100, 95, 85, 100, 90, 100], index=dates)
+
+    drawdowns = top_drawdowns(close)
+
+    assert [drawdown.depth for drawdown in drawdowns] == pytest.approx([0.20, 0.15, 0.10])
+    assert [drawdown.peak_date for drawdown in drawdowns] == [dates[0], dates[3], dates[6]]
+    assert [drawdown.trough_date for drawdown in drawdowns] == [dates[2], dates[5], dates[7]]
+    assert [drawdown.duration_days for drawdown in drawdowns] == [2, 2, 1]
+
+
+def test_top_drawdowns_includes_unrecovered_episode_and_respects_limit():
+    dates = pd.bdate_range("2024-01-01", periods=6)
+    close = pd.Series([100, 90, 100, 80, 85, 75], index=dates)
+
+    drawdowns = top_drawdowns(close, limit=1)
+
+    assert len(drawdowns) == 1
+    assert drawdowns[0].peak_date == dates[2]
+    assert drawdowns[0].trough_date == dates[5]
+    assert drawdowns[0].depth == pytest.approx(0.25)
+    assert drawdowns[0].duration_days == 3
+
+
+def test_top_drawdowns_returns_empty_for_series_without_declines():
+    close = pd.Series([100, 101, 102], index=pd.bdate_range("2024-01-01", periods=3))
+
+    assert top_drawdowns(close) == []
+
+
+def test_drawdown_table_uses_the_same_episodes_as_the_chart_data():
+    dates = pd.bdate_range("2024-01-01", periods=4)
+    episodes = top_drawdowns(pd.Series([100, 90, 80, 100], index=dates))
+
+    table = drawdown_table(episodes)
+
+    assert table.columns.tolist() == [
+        "Nr.",
+        "Hochdatum",
+        "Tiefdatum",
+        "Dauer (Handelstage)",
+        "Rückgang",
+    ]
+    assert table.iloc[0]["Hochdatum"] == episodes[0].peak_date
+    assert table.iloc[0]["Tiefdatum"] == episodes[0].trough_date
+    assert table.iloc[0]["Dauer (Handelstage)"] == episodes[0].duration_days
+    assert table.iloc[0]["Rückgang"] == pytest.approx(episodes[0].depth)
+
+
+def _report_models():
+    return {
+        "Niedrige Vola": ModelView(MODEL_LEVY, sig_day=0.005),
+        "Hohe Vola": ModelView(MODEL_LEVY, sig_day=0.015),
+    }
+
+
+def test_trailing_stop_model_list_excludes_fixed_stop_reflection():
+    assert "Formel: fester Stop (Reflexion)" not in ALL_MODELS
+    assert MODEL_LEVY in ALL_MODELS
+
+
+def test_model_view_rejects_fixed_stop_as_analytic_trailing_model():
+    with pytest.raises(ValueError, match="Unsupported analytic trailing-stop model"):
+        ModelView("Formel: fester Stop (Reflexion)", sig_day=0.01)
+
+
+def test_distance_grid_covers_model_recommendations_with_five_contiguous_values():
+    models = _report_models()
+    confidence, horizon = 0.95, 10
+    recommendations = [
+        an.log_to_pct(model.stop(confidence, horizon))
+        for model in models.values()
+    ]
+
+    distances = distance_grid(models, confidence, horizon)
+
+    assert len(distances) >= 5
+    assert distances == pytest.approx(
+        [distances[0] + index / 100 for index in range(len(distances))]
+    )
+    assert distances[0] <= min(recommendations)
+    assert distances[-1] >= max(recommendations)
+
+
+def test_model_recommendations_include_each_model_and_stop_price():
+    models = _report_models()
+    confidence, horizon, price = 0.95, 10, 100.0
+
+    table = model_recommendations(models, confidence, horizon, price)
+
+    assert table["Modell"].tolist() == list(models)
+    for _, row in table.iterrows():
+        expected_distance = an.log_to_pct(models[row["Modell"]].stop(confidence, horizon))
+        assert row["Trailing-Abstand"] == pytest.approx(expected_distance)
+        assert row["Stop-Kurs"] == pytest.approx(price * (1 - expected_distance))
+
+
+def test_tldr_distance_table_reports_lead_model_probabilities_for_all_horizons():
+    models = _report_models()
+    lead, confidence, horizon, price = "Niedrige Vola", 0.95, 10, 100.0
+
+    table = tldr_distance_table(models, lead, confidence, horizon, price)
+
+    expected_horizons = {
+        "P(Auslösung ≤ 10 T)": 10,
+        "P(Auslösung ≤ 1 Monat)": 21,
+        "P(Auslösung ≤ 3 Monate)": 63,
+        "P(Auslösung ≤ 6 Monate)": 126,
+    }
+    assert all(column in table for column in expected_horizons)
+    distance = table["Trailing-Abstand"].iloc[0]
+    log_distance = an.pct_to_log(distance)
+    for column, days in expected_horizons.items():
+        assert table[column].iloc[0] == pytest.approx(models[lead].p(log_distance, days))
+    assert table["Halbwertszeit (Börsentage)"].iloc[0] == pytest.approx(
+        models[lead].halflife(log_distance)
+    )
 
 
 def test_load_csv_german_format():

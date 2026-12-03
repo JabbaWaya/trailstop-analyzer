@@ -2,16 +2,16 @@
 
 Interaktive Risikoanalyse für Trailing Stops. Nach Eingabe einer ISIN sucht die App das Wertpapier, lädt die Kurshistorie und berechnet, **wie weit unter dem Kurs ein Trailing Stop liegen sollte**, damit er innerhalb eines gewählten Zeitraums *nicht* auslöst (Standard: 95 % Wahrscheinlichkeit über die nächsten 10 Börsentage).
 
-Statt sich nur auf eine Volatilitätsformel zu stützen, **simuliert die App zehntausende Kurspfade** mit drei Modellen (Markov-Kette, historischer Block-Bootstrap, geometrische Brownsche Bewegung) und prüft den Stop auf jedem Pfad, einschließlich Tageshoch und Tagestief. Zur Nachvollziehbarkeit stehen die geschlossenen Formeln direkt neben den Simulationen.
+Statt sich nur auf eine Volatilitätsformel zu stützen, **simuliert die App zehntausende Kurspfade** mit drei Modellen (Markov-Kette, historischer Block-Bootstrap, geometrische Brownsche Bewegung) und prüft den Stop auf jedem Pfad, einschließlich Tageshoch und Tagestief. Eine analytische Lévy-Referenz ergänzt den Modellvergleich.
 
 Die Ausgabe folgt vier Abschnitten:
 
 | Abschnitt | Inhalt |
 |---|---|
-| **I. Ausgangsdaten** | Aktueller Kurs, Jahresvolatilität (1 Jahr und Modellhistorie), reales 52-Wochen-Hoch/-Tief, realer 1-Jahres-Max-Drawdown (Schlusskurse und Hoch→Tief) |
-| **II. Herleitung** | Wurzel-T-Skalierung der Volatilität, Reflexionsprinzip (Pfad-Faktor 2), Formel für den nachlaufenden Stop (Lévy), simulierter Stop-Abstand je Modell, empfohlener Abstand und erster Stop-Kurs |
-| **III. Gegenrechnungen** | Halbwertszeit (Tage, bis der Stop mit 50 % Wahrscheinlichkeit erreicht ist), Abgleich mit dem realen 1-Jahres-Max-Drawdown, Wahrscheinlichkeit, diesen Drawdown innerhalb eines Jahres erneut zu erreichen |
-| **IV. Strategisches Fazit** | Tabelle: berechneter Abstand sowie gerundeter Abstand ±1/±2 Prozentpunkte mit Stop-Kurs, Auslösewahrscheinlichkeit und Halbwertszeit, CSV-Download |
+| **I. Marktdaten und Drawdowns** | Aktueller Kurs und Kennzahlen; Kursdiagramm für 1–3 Jahre mit den fünf größten Schlusskurs-Drawdowns und einer Tabelle dazu |
+| **II. TLDR** | Empfehlung des Leitmodells, Stop-Abstände und -Kurse je Modell sowie ganze Prozentabstände mit Auslösewahrscheinlichkeiten für 10 Tage, 1, 3 und 6 Monate |
+| **III. Modellergebnisse** | Gemeinsamer Vergleich der Auslösewahrscheinlichkeit je Stop-Abstand und Modelltabs mit Annahmen und passenden Ergebnissen |
+| **IV. Gegenrechnungen und Realitätschecks** | Halbwertszeit, Auslösekurve über die Zeit und Abgleich mit dem realen 1-Jahres-Max-Drawdown |
 
 Wie die Zahlen hergeleitet werden, ist in [docs/METHODIK.md](docs/METHODIK.md) beschrieben.
 
@@ -110,8 +110,9 @@ just lint   # Prüft den Code mit Ruff
 | Sicherheitsniveau | 0,95 | Wahrscheinlichkeit, dass der Stop im Zeitraum **nicht** auslöst |
 | Überwachungszeitraum | 10 | Zeitraum in Börsentagen |
 | Historie für Modelle | 3 Jahre | Kurshistorie für Markov-Kette und Bootstrap sowie für die Vola „Modellhistorie“ |
+| Kursdiagramm | 1 Jahr | Unabhängig wählbarer Zeitraum von 1, 2 oder 3 Jahren für Kursverlauf und größte Drawdowns |
 | Vola-Basis | 1 Jahr | Volatilität für die Formeln und die GBM-Simulation: letztes Jahr oder gesamte Modellhistorie |
-| Leitmodell | Markov-Kette | Modell, das den empfohlenen Stop-Abstand bestimmt (jede Simulation und jede Formel wählbar) |
+| Leitmodell | Markov-Kette | Modell, das den empfohlenen Stop-Abstand bestimmt (drei Simulationen oder Lévy-Referenz) |
 | Markttrend | Ohne Trend | *Ohne Trend*: reiner Zufallspfad (historische Durchschnittsrendite entfernt). *Historischer Trend*: Durchschnittsrendite bleibt erhalten |
 
 **Simulationseinstellungen** (aufklappbar):
@@ -128,12 +129,10 @@ Jede Änderung berechnet die Seite neu. Simulationsergebnisse werden zwischenges
 
 ### 3. Ergebnisse lesen
 
-- **Obere Kennzahlen:** empfohlener Trailing-Abstand, erster Stop-Kurs, Auslösewahrscheinlichkeit im Zeitraum, Halbwertszeit.
-- **Tabelle in Abschnitt II:** Stop-Abstand und zugehöriges σ-Niveau aller Methoden nebeneinander.
-- **Diagramm „Wahrscheinlichkeit der Auslösung … je Stop-Abstand“:** zeigt für jeden Abstand auf der x-Achse, wie wahrscheinlich jedes Modell eine Auslösung im Zeitraum hält. Wo eine Kurve die rote Linie schneidet, liegt der optimale Abstand dieses Modells.
-- **„Simulierte Beispielpfade und Modelldetails“** (aufklappbar): Beispielpfade mit 5/50/95 %-Quantilen und die Übergangsmatrix der Markov-Kette.
-- **Abschnitt III:** Halbwertszeit je Modell mit der Auslösewahrscheinlichkeit über die Zeit; Histogramm der simulierten 1-Jahres-Max-Drawdowns im Vergleich zum realen Wert.
-- **Abschnitt IV:** Fazit-Tabelle und **„Vergleich aller Modelle“** mit Wahrscheinlichkeit und Halbwertszeit für jedes Modell. „Fazit als CSV herunterladen“ speichert die Tabelle (Semikolon-getrennt, Dezimalkomma, öffnet direkt in deutschem Excel).
+- **Abschnitt I:** Chart-Auswahl unabhängig von der Modellhistorie; die Drawdown-Tabelle und farbigen Chartabschnitte zeigen dieselben fünf Schlusskurs-Episoden.
+- **Abschnitt II:** Empfehlung sowie Modellübersicht. Die Abstandstabelle zeigt ganze Prozentwerte, Stop-Kurse, Wahrscheinlichkeiten des Leitmodells über 10, 21, 63 und 126 Handelstage und dessen Halbwertszeit. Der CSV-Download ist semikolon-getrennt und nutzt das Dezimalkomma.
+- **Abschnitt III:** Das gemeinsame Diagramm vergleicht Modelle nach Stop-Abstand. Die Tabs erklären die Annahmen; Simulationen zeigen die Verteilung des maximalen Ein-Jahres-Drawdowns, die Markov-Kette zusätzlich ihre Übergangsmatrix.
+- **Abschnitt IV:** Halbwertszeit und Auslösekurve je Modell sowie Abgleich mit dem realen 1-Jahres-Max-Drawdown.
 
 ### CSV-Format
 
@@ -156,11 +155,11 @@ app.py                  Streamlit-App (Oberfläche, Diagramme, Abschnitte I–IV
 environment.yml         Conda-Umgebung
 trailstop/
   data.py               ISIN-Prüfung, ISIN → Ticker (Yahoo-Suche, OpenFIGI), Kursdownload, CSV-Import
-  stats.py              Volatilität, 52-Wochen-Hoch/-Tief, Max-Drawdown, Tages-Tupel (Schluss, Hoch, Tief)
+  stats.py              Volatilität, 52-Wochen-Hoch/-Tief, Drawdown-Episoden, Tages-Tupel (Schluss, Hoch, Tief)
   analytic.py           Formeln: Wurzel-T, Reflexionsprinzip, Lévy-Formel für nachlaufende Stops, Halbwertszeiten
   models.py             Pfadgeneratoren: Markov-Kette, stationärer Block-Bootstrap, GBM mit Brownscher Brücke
   engine.py             Trailing-Stop-Auswertung auf simulierten Pfaden (laufender Max-Drawdown je Pfad)
-  report.py             Gemeinsame Schnittstelle für Simulationen und Formeln, Zahlenformat, Fazit-Tabelle
+  report.py             Gemeinsame Modellschnittstelle, Tabellen für Drawdowns und TLDR
 tests/test_core.py      Unit-Tests (Formeln, Simulation vs. Formel, CSV-Import, Kennzahlen)
 docs/METHODIK.md        Ausführliche Beschreibung von Daten, Modellen und Formeln
 PLAN.md                 Ursprünglicher Umsetzungsplan

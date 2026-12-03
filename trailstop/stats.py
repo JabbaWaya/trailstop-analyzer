@@ -16,6 +16,7 @@ class Drawdown:
     peak_price: float
     trough_date: pd.Timestamp
     trough_price: float
+    duration_days: int    # Handelstage vom Peak bis zum Tief
 
 
 @dataclass
@@ -48,13 +49,54 @@ def max_drawdown(peak_series: pd.Series, low_series: pd.Series) -> Drawdown:
     trough_date = dd.idxmin()
     peak_window = peak_series.loc[:trough_date]
     peak_date = peak_window.idxmax()
+    peak_index = int(peak_series.index.get_loc(peak_date))
+    trough_index = int(low_series.index.get_loc(trough_date))
+    return _make_drawdown(peak_series, low_series, peak_index, trough_index)
+
+
+def _make_drawdown(
+    peak_series: pd.Series,
+    low_series: pd.Series,
+    peak_index: int,
+    trough_index: int,
+) -> Drawdown:
+    peak_price = float(peak_series.iloc[peak_index])
+    trough_price = float(low_series.iloc[trough_index])
     return Drawdown(
-        depth=float(-dd.min()),
-        peak_date=peak_date,
-        peak_price=float(peak_series.loc[peak_date]),
-        trough_date=trough_date,
-        trough_price=float(low_series.loc[trough_date]),
+        depth=1.0 - trough_price / peak_price,
+        peak_date=peak_series.index[peak_index],
+        peak_price=peak_price,
+        trough_date=low_series.index[trough_index],
+        trough_price=trough_price,
+        duration_days=trough_index - peak_index,
     )
+
+
+def top_drawdowns(close: pd.Series, limit: int = 5) -> list[Drawdown]:
+    """Return the largest peak-to-trough close-price episodes, deepest first."""
+    if limit < 1:
+        raise ValueError("limit must be positive")
+    if len(close) < 2:
+        return []
+
+    episodes = []
+    peak_index = trough_index = 0
+    for index in range(1, len(close)):
+        price = float(close.iloc[index])
+        peak_price = float(close.iloc[peak_index])
+        trough_price = float(close.iloc[trough_index])
+        if price >= peak_price:
+            if trough_price < peak_price:
+                episodes.append(_make_drawdown(close, close, peak_index, trough_index))
+            peak_index = trough_index = index
+        elif price < trough_price:
+            trough_index = index
+
+    if float(close.iloc[trough_index]) < float(close.iloc[peak_index]):
+        episodes.append(_make_drawdown(close, close, peak_index, trough_index))
+
+    episodes.sort(key=lambda drawdown: drawdown.depth, reverse=True)
+    return episodes[:limit]
 
 
 def day_tuples(df: pd.DataFrame) -> np.ndarray:
