@@ -18,7 +18,7 @@ Ein Stop mit Abstand $d$ unter einem Hoch $P$ liegt bei $P\,(1-d)$.
 4. **Kurse:** tägliche OHLC-Daten von Yahoo mit `auto_adjust=True` (um Dividenden/Splits bereinigt), Historie = Modelljahre + 1 Jahr.
 5. **Bereinigung:** Zeilen ohne positiven Schlusskurs entfallen; fehlende Eröffnung = Vortagesschluss; `Hoch ≥ max(Eröffnung, Schluss)` und `Tief ≤ min(Eröffnung, Schluss)` werden erzwungen; eine Zeile pro Kalendertag.
 
-## 2. Ausgangsdaten – Abschnitt I (`trailstop/stats.py`)
+## 2. Marktdaten und Drawdowns – Abschnitt I (`trailstop/stats.py`)
 
 Das Kursdiagramm zeigt 1, 2 oder 3 Jahre unabhängig von der Modellhistorie. Die
 fünf größten Drawdowns werden aus Schlusskursen ermittelt. Eine Episode beginnt am

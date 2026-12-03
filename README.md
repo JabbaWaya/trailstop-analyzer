@@ -14,6 +14,8 @@ Die Ausgabe folgt vier Abschnitten:
 | **IV. Gegenrechnungen und Realitätschecks** | Halbwertszeit, Auslösekurve über die Zeit und Abgleich mit dem realen 1-Jahres-Max-Drawdown |
 
 Wie die Zahlen hergeleitet werden, ist in [docs/METHODIK.md](docs/METHODIK.md) beschrieben.
+Die vollständige Anleitung zur Bedienung und Interpretation steht im
+[Anwenderhandbuch](docs/ANWENDERHANDBUCH.md).
 
 > Statistische Modellrechnung auf Basis historischer Kurse, keine Anlageberatung.
 
@@ -94,60 +96,6 @@ just lint   # Prüft den Code mit Ruff
 
 ---
 
-## Bedienung
-
-### 1. Wertpapier wählen (Seitenleiste)
-
-- **ISIN** – z. B. `IE00B4L5YC18`. Format und Prüfziffer werden geprüft.
-- **Börsenplatz / Ticker** – alle zur ISIN gefundenen Listings, nach Präferenz sortiert (zuerst Xetra, dann andere deutsche Börsen, Euro-Börsen, Rest). Liefert ein Listing keine verwertbaren Daten, nimmt die App automatisch das nächste und zeigt einen Hinweis.
-- **Ticker manuell** – beliebiges Yahoo-Finance-Symbol (z. B. `EUNM.DE`), falls die Suche das falsche Wertpapier findet.
-- **CSV hochladen** – eigene Kursdatei statt ISIN (siehe [CSV-Format](#csv-format)).
-
-### 2. Analyseparameter einstellen
-
-| Einstellung | Standard | Bedeutung |
-|---|---|---|
-| Sicherheitsniveau | 0,95 | Wahrscheinlichkeit, dass der Stop im Zeitraum **nicht** auslöst |
-| Überwachungszeitraum | 10 | Zeitraum in Börsentagen |
-| Historie für Modelle | 3 Jahre | Kurshistorie für Markov-Kette und Bootstrap sowie für die Vola „Modellhistorie“ |
-| Kursdiagramm | 1 Jahr | Unabhängig wählbarer Zeitraum von 1, 2 oder 3 Jahren für Kursverlauf und größte Drawdowns |
-| Vola-Basis | 1 Jahr | Volatilität für die Formeln und die GBM-Simulation: letztes Jahr oder gesamte Modellhistorie |
-| Leitmodell | Markov-Kette | Modell, das den empfohlenen Stop-Abstand bestimmt (drei Simulationen oder Lévy-Referenz) |
-| Markttrend | Ohne Trend | *Ohne Trend*: reiner Zufallspfad (historische Durchschnittsrendite entfernt). *Historischer Trend*: Durchschnittsrendite bleibt erhalten |
-
-**Simulationseinstellungen** (aufklappbar):
-
-| Einstellung | Standard | Bedeutung |
-|---|---|---|
-| Anzahl Pfade | 10 000 | Simulierte Pfade je Modell |
-| Simulationslänge | 504 Tage | Länge jedes Pfads; längere Halbwertszeiten erscheinen als „> 504“ |
-| Markov-Zustände | 5 | Anzahl der Renditeklassen (Zustände) der Markov-Kette |
-| Mittlere Blocklänge | 5 Tage | Durchschnittliche Blocklänge im Bootstrap |
-| Zufalls-Seed | 42 | Fester Startwert, damit Ergebnisse reproduzierbar sind |
-
-Jede Änderung berechnet die Seite neu. Simulationsergebnisse werden zwischengespeichert: Leitmodell oder Sicherheitsniveau zu wechseln geht sofort; Änderungen an Historie, Pfadanzahl oder Modelleinstellungen starten die Simulation neu (einige Sekunden).
-
-### 3. Ergebnisse lesen
-
-- **Abschnitt I:** Chart-Auswahl unabhängig von der Modellhistorie; die Drawdown-Tabelle und farbigen Chartabschnitte zeigen dieselben fünf Schlusskurs-Episoden.
-- **Abschnitt II:** Empfehlung sowie Modellübersicht. Die Abstandstabelle zeigt ganze Prozentwerte, Stop-Kurse, Wahrscheinlichkeiten des Leitmodells über 10, 21, 63 und 126 Handelstage und dessen Halbwertszeit. Der CSV-Download ist semikolon-getrennt und nutzt das Dezimalkomma.
-- **Abschnitt III:** Das gemeinsame Diagramm vergleicht Modelle nach Stop-Abstand. Die Tabs erklären die Annahmen; Simulationen zeigen die Verteilung des maximalen Ein-Jahres-Drawdowns, die Markov-Kette zusätzlich ihre Übergangsmatrix.
-- **Abschnitt IV:** Halbwertszeit und Auslösekurve je Modell sowie Abgleich mit dem realen 1-Jahres-Max-Drawdown.
-
-### CSV-Format
-
-Mindestens eine Datumsspalte und ein Schlusskurs; Eröffnung/Hoch/Tief sind optional, aber dringend empfohlen. Ohne sie lassen sich Auslösungen nur auf Schlusskursen simulieren, was das Risiko unterschätzt; die App weist darauf hin.
-
-Erkannte Spaltennamen (Groß-/Kleinschreibung egal): `Date/Datum`, `Open/Eröffnung`, `High/Hoch`, `Low/Tief`, `Close/Schluss/Schlusskurs/Kurs/Adj Close`. Komma oder Semikolon als Trenner, deutsche Zahlen (`1.234,50`) und Datumsangaben (`31.12.2025`) werden automatisch erkannt.
-
-```csv
-Datum;Eröffnung;Hoch;Tief;Schlusskurs
-02.01.2026;51,20;51,60;50,90;51,45
-05.01.2026;51,45;51,80;51,10;51,70
-```
-
----
-
 ## Projektstruktur
 
 ```
@@ -161,6 +109,8 @@ trailstop/
   engine.py             Trailing-Stop-Auswertung auf simulierten Pfaden (laufender Max-Drawdown je Pfad)
   report.py             Gemeinsame Modellschnittstelle, Tabellen für Drawdowns und TLDR
 tests/test_core.py      Unit-Tests (Formeln, Simulation vs. Formel, CSV-Import, Kennzahlen)
+tests/test_app.py       Streamlit-Integrationstest der Berichtsausgabe
+docs/ANWENDERHANDBUCH.md Kurze Anleitung für Anwender
 docs/METHODIK.md        Ausführliche Beschreibung von Daten, Modellen und Formeln
 PLAN.md                 Ursprünglicher Umsetzungsplan
 ```

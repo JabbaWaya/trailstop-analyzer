@@ -3,8 +3,8 @@
 Bezieht sich auf [Issue #2](https://github.com/JabbaWaya/trailstop-analyzer/issues/2)
 und [Issue #3](https://github.com/JabbaWaya/trailstop-analyzer/issues/3).
 
-**Status:** Umsetzung und Prüfung abgeschlossen; beim Erstellen des Draft-PRs
-steht noch die Umbenennung gemäß PR-Dateinamenskonvention aus.
+**Status:** Umsetzung, Validierung und Umbenennung gemäß
+PR-Dateinamenskonvention abgeschlossen.
 
 **Dateiname:** `2026-12-03-pr-5-issue-2-3-output-redesign.md` folgt dem Schema
 `YYYY-MM-DD-pr-<nummer>-<thema>.md`.
@@ -162,8 +162,8 @@ Redesign umgesetzt.
 9. **Implementierungsdokumentation und PR-Dateiname aktualisieren.** Änderungen
    an Modellannahmen oder Berechnungsdefinitionen in `docs/METHODIK.md` nachführen.
    **Erledigt:** README und Methodik beschreiben die aktuelle Ausgabe. Dieses
-   Requirements-Dokument bleibt unter `docs/pull-requests/`; beim Erstellen des
-   Draft-PRs wird es auf das PR-Datum und die PR-Nummer umbenannt.
+   Requirements-Dokument wurde beim Erstellen des Draft-PRs auf das PR-Datum und
+   die PR-Nummer umbenannt.
 
 **Validierung:** gezielter Streamlit-AppTest: 1 bestanden; vollständige Testsuite:
 22 bestanden; repository-weite Ruff-Prüfung: bestanden. Der Streamlit-AppTest
