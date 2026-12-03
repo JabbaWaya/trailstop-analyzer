@@ -16,9 +16,26 @@ from scipy.stats import norm
 from trailstop import analytic as an
 from trailstop.data import is_valid_isin, load_csv, load_yahoo, resolve_isin
 from trailstop.engine import evaluate
-from trailstop.models import fit_markov, simulate_bootstrap, simulate_gbm, simulate_markov
-from trailstop.report import (ALL_MODELS, MODEL_BOOT, MODEL_COLORS, MODEL_GBM, MODEL_LEVY, MODEL_MARKOV,
-                              MODEL_REFL, ModelView, fmt_days, fmt_num, fmt_pct, summary_table)
+from trailstop.models import (
+    fit_markov,
+    simulate_bootstrap,
+    simulate_gbm,
+    simulate_markov,
+)
+from trailstop.report import (
+    ALL_MODELS,
+    MODEL_BOOT,
+    MODEL_COLORS,
+    MODEL_GBM,
+    MODEL_LEVY,
+    MODEL_MARKOV,
+    MODEL_REFL,
+    ModelView,
+    fmt_days,
+    fmt_num,
+    fmt_pct,
+    summary_table,
+)
 from trailstop.stats import compute_base_stats, day_tuples, last_year
 
 st.set_page_config(page_title="Trailing-Stop-Analyse", page_icon="📉", layout="wide")
@@ -60,8 +77,8 @@ def latex(expr: str):
 
 
 def plot(fig: go.Figure, height: int = 380):
-    fig.update_layout(height=height, margin=dict(l=10, r=10, t=50, b=10),
-                      legend=dict(orientation="h", yanchor="top", y=-0.18, x=0))
+    fig.update_layout(height=height, margin={"l": 10, "r": 10, "t": 50, "b": 10},
+                      legend={"orientation": "h", "yanchor": "top", "y": -0.18, "x": 0})
     st.plotly_chart(fig, width="stretch")
 
 
@@ -143,8 +160,7 @@ sig_d = an.sigma_day(vol)
 sig_h = an.sigma_horizon(vol, horizon)
 P0 = stats.price
 
-if sim_days < 252:
-    sim_days = 252
+sim_days = max(sim_days, 252)
 sims, markov_model = run_simulations(hist, sig_d, stats.mean_log_return, zero_drift,
                                      int(n_paths), int(sim_days), int(n_states), float(block), int(seed))
 models = {name_: ModelView(name_, sim=sims[name_]) for name_ in sims}
@@ -194,16 +210,16 @@ st.markdown(
 )
 
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=y1.index, y=y1["High"], line=dict(width=0), showlegend=False, hoverinfo="skip"))
-fig.add_trace(go.Scatter(x=y1.index, y=y1["Low"], fill="tonexty", line=dict(width=0),
+fig.add_trace(go.Scatter(x=y1.index, y=y1["High"], line={"width": 0}, showlegend=False, hoverinfo="skip"))
+fig.add_trace(go.Scatter(x=y1.index, y=y1["Low"], fill="tonexty", line={"width": 0},
                          fillcolor="rgba(42,111,219,0.18)", name="Tagesspanne"))
-fig.add_trace(go.Scatter(x=y1.index, y=y1["Close"], name="Schlusskurs", line=dict(color="#2a6fdb", width=2)))
+fig.add_trace(go.Scatter(x=y1.index, y=y1["Close"], name="Schlusskurs", line={"color": "#2a6fdb", "width": 2}))
 fig.add_hline(y=stats.high_52w, line_dash="dot", line_color="#2e9e6a", annotation_text="52W-Hoch")
 fig.add_hline(y=stats.low_52w, line_dash="dot", line_color="#c0392b", annotation_text="52W-Tief")
 fig.add_hline(y=stop_price, line_dash="dash", line_color="#e07a1f", annotation_text="Erster Stop")
 fig.add_trace(go.Scatter(x=[stats.mdd_close.peak_date, stats.mdd_close.trough_date],
                          y=[stats.mdd_close.peak_price, stats.mdd_close.trough_price], mode="markers+lines",
-                         marker=dict(size=10, color="#c0392b"), line=dict(dash="dot", color="#c0392b"),
+                         marker={"size": 10, "color": "#c0392b"}, line={"dash": "dot", "color": "#c0392b"},
                          name=f"Max. Drawdown {fmt_pct(-stats.mdd_close.depth, 1)}"))
 fig.update_layout(title="Kursverlauf letzte 12 Monate", yaxis_title=cur)
 plot(fig, 420)
@@ -263,8 +279,8 @@ fig = go.Figure()
 for name_, mv in models.items():
     ps = [mv.p(an.pct_to_log(d), horizon) for d in grid]
     fig.add_trace(go.Scatter(x=grid * 100, y=np.array(ps) * 100, name=name_,
-                             line=dict(color=MODEL_COLORS[name_], width=3 if name_ == lead else 1.6,
-                                       dash="dot" if not mv.is_sim else None)))
+                             line={"color": MODEL_COLORS[name_], "width": 3 if name_ == lead else 1.6,
+                                       "dash": "dot" if not mv.is_sim else None}))
 fig.add_hline(y=alpha * 100, line_dash="dash", line_color="#c0392b", annotation_text=f"{alpha*100:.1f} %")
 fig.add_vline(x=d_opt * 100, line_dash="dash", line_color="#444")
 fig.update_layout(title=f"Wahrscheinlichkeit der Auslösung innerhalb {horizon} Tagen je Stop-Abstand",
@@ -279,11 +295,11 @@ with st.expander("Simulierte Beispielpfade und Modelldetails"):
     sample = lead_sim.close_log[:60, :show_days]
     for i in range(sample.shape[0]):
         fig.add_trace(go.Scatter(x=t, y=P0 * np.exp(np.concatenate([[0], sample[i]])), mode="lines",
-                                 line=dict(width=0.8, color="rgba(42,111,219,0.35)"), showlegend=False,
+                                 line={"width": 0.8, "color": "rgba(42,111,219,0.35)"}, showlegend=False,
                                  hoverinfo="skip"))
     qs = np.quantile(lead_sim.close_log[:, :show_days], [0.05, 0.5, 0.95], axis=0)
     for q, lbl in zip(qs, ["5 %-Quantil", "Median", "95 %-Quantil"]):
-        fig.add_trace(go.Scatter(x=t, y=P0 * np.exp(np.concatenate([[0], q])), name=lbl, line=dict(width=2)))
+        fig.add_trace(go.Scatter(x=t, y=P0 * np.exp(np.concatenate([[0], q])), name=lbl, line={"width": 2}))
     fig.add_hline(y=stop_price, line_dash="dash", line_color="#e07a1f", annotation_text="Erster Stop")
     fig.add_vline(x=horizon, line_dash="dot")
     fig.update_layout(title=f"Schlusskurspfade ({lead_sim.name})", xaxis_title="Börsentage", yaxis_title=cur)
@@ -294,7 +310,7 @@ with st.expander("Simulierte Beispielpfade und Modelldetails"):
                 f"historischer Tag inkl. Hoch/Tief gezogen. Diagonale > {1/n_states:.2f} bedeutet Persistenz.")
     fig = go.Figure(go.Heatmap(z=markov_model.transition, x=markov_model.labels, y=markov_model.labels,
                                colorscale="Blues", text=np.round(markov_model.transition, 2),
-                               texttemplate="%{text}", colorbar=dict(title="P")))
+                               texttemplate="%{text}", colorbar={"title": "P"}))
     fig.update_layout(title="Übergangsmatrix (Zeile = heute, Spalte = morgen)", yaxis_autorange="reversed")
     plot(fig, 420)
     st.caption("Innerhalb eines Tages ist unbekannt, ob Hoch oder Tief zuerst kam; die Simulation legt die "
@@ -318,8 +334,8 @@ with cB:
     fig = go.Figure()
     for name_, mv in models.items():
         fig.add_trace(go.Scatter(x=days_axis, y=mv.curve(b_opt, sim_days) * 100, name=name_,
-                                 line=dict(color=MODEL_COLORS[name_], width=3 if name_ == lead else 1.6,
-                                           dash="dot" if not mv.is_sim else None)))
+                                 line={"color": MODEL_COLORS[name_], "width": 3 if name_ == lead else 1.6,
+                                           "dash": "dot" if not mv.is_sim else None}))
     fig.add_hline(y=50, line_dash="dash", annotation_text="50 %")
     fig.add_vline(x=horizon, line_dash="dot", annotation_text=f"{horizon} T")
     fig.update_layout(title=f"P(Auslösung) über die Zeit bei {fmt_pct(d_opt)} Abstand",
