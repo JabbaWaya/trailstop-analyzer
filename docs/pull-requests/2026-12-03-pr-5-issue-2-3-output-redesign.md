@@ -6,10 +6,8 @@ und [Issue #3](https://github.com/JabbaWaya/trailstop-analyzer/issues/3).
 **Status:** Umsetzung und Prüfung abgeschlossen; beim Erstellen des Draft-PRs
 steht noch die Umbenennung gemäß PR-Dateinamenskonvention aus.
 
-**Dateiname:** Dieser vorläufige Name verwendet das Datum, an dem die Anforderungen
-festgehalten wurden. Beim Erstellen des Draft-PRs wird die Datei auf das PR-Datum und
-die PR-Nummer umbenannt, zum Beispiel
-`YYYY-MM-DD-pr-<nummer>-issue-2-3-output-redesign.md`.
+**Dateiname:** `2026-12-03-pr-5-issue-2-3-output-redesign.md` folgt dem Schema
+`YYYY-MM-DD-pr-<nummer>-<thema>.md`.
 
 ## Ziel
 
