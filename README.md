@@ -71,6 +71,27 @@ Für Conda:
 .\.conda\python.exe -m pytest -q tests
 ```
 
+## Entwicklungsaufgaben
+
+Installiere [just](https://just.systems/) sowie die Entwicklungsabhängigkeiten:
+
+```powershell
+uv sync --locked --extra dev
+```
+
+Die verfügbaren Aufgaben lassen sich mit `just` anzeigen:
+
+```powershell
+just
+```
+
+```powershell
+just build  # Erstellt Wheel und Source-Distribution in dist/
+just test   # Führt die pytest-Tests aus
+just pdoc   # Erstellt die API-Dokumentation in api-doc/
+just lint   # Prüft den Code mit Ruff
+```
+
 ---
 
 ## Bedienung

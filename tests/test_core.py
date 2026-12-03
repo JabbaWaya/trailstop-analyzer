@@ -8,11 +8,17 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from trailstop import analytic as an  # noqa: E402
-from trailstop.data import is_valid_isin, load_csv  # noqa: E402
-from trailstop.engine import evaluate  # noqa: E402
-from trailstop.models import Paths, fit_markov, simulate_bootstrap, simulate_gbm, simulate_markov  # noqa: E402
-from trailstop.stats import compute_base_stats, max_drawdown  # noqa: E402
+from trailstop import analytic as an
+from trailstop.data import is_valid_isin, load_csv
+from trailstop.engine import evaluate
+from trailstop.models import (
+    Paths,
+    fit_markov,
+    simulate_bootstrap,
+    simulate_gbm,
+    simulate_markov,
+)
+from trailstop.stats import compute_base_stats, max_drawdown
 
 
 def test_isin_checksum():
@@ -116,6 +122,6 @@ def test_base_stats_runs():
     rng = np.random.default_rng(5)
     c = 100 * np.exp(np.cumsum(0.01 * rng.standard_normal(900)))
     df = pd.DataFrame({"Open": c, "High": c * 1.005, "Low": c * 0.995, "Close": c}, index=idx)
-    st, dm = compute_base_stats(df, 3)
+    st, _dm = compute_base_stats(df, 3)
     assert 0.1 < st.vol_annual < 0.2
     assert st.mdd_intraday.depth >= st.mdd_close.depth

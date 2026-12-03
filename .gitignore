@@ -16,6 +16,7 @@ __pycache__/
 # Packaging and build output
 build/
 dist/
+api-doc/
 *.egg-info/
 .eggs/
 *.egg

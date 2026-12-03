@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import io
+import logging
 import re
 from dataclasses import dataclass
 
 import pandas as pd
 import requests
+
+logger = logging.getLogger(__name__)
 
 ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
@@ -70,9 +73,11 @@ def is_valid_isin(isin: str) -> bool:
 def _yahoo_search(isin: str) -> list[TickerCandidate]:
     try:
         import yfinance as yf
+        from yfinance.exceptions import YFException
 
         quotes = yf.Search(isin, max_results=15, news_count=0).quotes
-    except Exception:
+    except (OSError, ValueError, YFException) as exc:
+        logger.warning("Yahoo Finance search failed for ISIN %s: %s", isin, exc)
         return []
     out = []
     for q in quotes or []:
@@ -91,8 +96,16 @@ def _openfigi(isin: str) -> list[TickerCandidate]:
             timeout=10,
         )
         resp.raise_for_status()
-        data = resp.json()[0].get("data", [])
-    except Exception:
+        response = resp.json()
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning("OpenFIGI lookup failed for ISIN %s: %s", isin, exc)
+        return []
+    if not isinstance(response, list) or not response or not isinstance(response[0], dict):
+        logger.warning("OpenFIGI returned an unexpected response for ISIN %s", isin)
+        return []
+    data = response[0].get("data", [])
+    if not isinstance(data, list):
+        logger.warning("OpenFIGI returned invalid ticker data for ISIN %s", isin)
         return []
     out = []
     for row in data:
@@ -137,6 +150,7 @@ def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
 def load_yahoo(symbol: str, years: int) -> tuple[pd.DataFrame, str, str]:
     """OHLC (dividendenbereinigt) für `years` Jahre + 1 Jahr Puffer. Rückgabe: (df, Währung, Name)."""
     import yfinance as yf
+    from yfinance.exceptions import YFException
 
     t = yf.Ticker(symbol)
     start = pd.Timestamp.today().normalize() - pd.DateOffset(years=years + 1)
@@ -146,14 +160,14 @@ def load_yahoo(symbol: str, years: int) -> tuple[pd.DataFrame, str, str]:
     currency, name = "", symbol
     try:
         currency = t.fast_info.get("currency") or ""
-    except Exception:
-        pass
+    except (OSError, ValueError, YFException) as exc:
+        logger.warning("Yahoo Finance currency metadata unavailable for %s: %s", symbol, exc)
     try:
         info = t.get_info()
         name = info.get("longName") or info.get("shortName") or symbol
         currency = currency or info.get("currency", "")
-    except Exception:
-        pass
+    except (OSError, ValueError, YFException) as exc:
+        logger.warning("Yahoo Finance instrument metadata unavailable for %s: %s", symbol, exc)
     return _clean_ohlc(hist), currency.upper(), name
 
 
