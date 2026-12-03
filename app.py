@@ -4,14 +4,10 @@ Start:  uv run --locked streamlit run app.py
 """
 from __future__ import annotations
 
-import math
-import re
-
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from scipy.stats import norm
 
 from trailstop import analytic as an
 from trailstop.data import is_valid_isin, load_csv, load_yahoo, resolve_isin
@@ -29,14 +25,15 @@ from trailstop.report import (
     MODEL_GBM,
     MODEL_LEVY,
     MODEL_MARKOV,
-    MODEL_REFL,
     ModelView,
+    drawdown_table,
     fmt_days,
     fmt_num,
     fmt_pct,
-    summary_table,
+    model_recommendations,
+    tldr_distance_table,
 )
-from trailstop.stats import compute_base_stats, day_tuples, last_year
+from trailstop.stats import compute_base_stats, day_tuples, top_drawdowns
 
 st.set_page_config(page_title="Trailing-Stop-Analyse", page_icon="📉", layout="wide")
 
@@ -69,11 +66,6 @@ def run_simulations(hist: np.ndarray, sig_day: float, mu_day: float, zero_drift:
         MODEL_GBM: evaluate(MODEL_GBM, simulate_gbm(sig_day, 0.0 if zero_drift else mu_day, n_paths, sim_days, r_gbm), r_gbm),
     }
     return res, mm
-
-
-def latex(expr: str):
-    """LaTeX mit deutschem Dezimalkomma."""
-    st.latex(re.sub(r"(\d)\.(\d)", r"\1{,}\2", expr))
 
 
 def plot(fig: go.Figure, height: int = 380):
@@ -110,6 +102,7 @@ with st.sidebar:
     confidence = st.slider("Sicherheitsniveau (keine Auslösung)", 0.80, 0.995, 0.95, 0.005, format="%.3f")
     horizon = st.number_input("Überwachungszeitraum (Börsentage)", 1, 60, 10)
     model_years = st.slider("Historie für Modelle (Jahre)", 1, 10, 3)
+    chart_years = st.select_slider("Kursdiagramm (Jahre)", options=[1, 2, 3], value=1)
     vol_basis = st.radio("Vola-Basis für Formeln und GBM", ["1 Jahr", "Modellhistorie"], horizontal=True)
     lead = st.selectbox("Leitmodell (bestimmt den empfohlenen Abstand)", ALL_MODELS, index=0)
     drift_mode = st.radio("Markttrend", ["Ohne Trend (reiner Zufallspfad)", "Historischer Trend"])
@@ -135,7 +128,7 @@ else:
     errors = []
     for symbol in symbols:
         try:
-            df_full, currency, name = cached_yahoo(symbol, model_years)
+            df_full, currency, name = cached_yahoo(symbol, max(model_years, chart_years))
             if len(df_full) >= 120:
                 break
             errors.append(f"{symbol}: nur {len(df_full)} Tage")
@@ -157,7 +150,6 @@ stats, df_model = compute_base_stats(df_full, model_years)
 hist = day_tuples(df_model)
 vol = stats.vol_annual_1y if vol_basis == "1 Jahr" else stats.vol_annual
 sig_d = an.sigma_day(vol)
-sig_h = an.sigma_horizon(vol, horizon)
 P0 = stats.price
 
 sim_days = max(sim_days, 252)
@@ -165,7 +157,6 @@ sims, markov_model = run_simulations(hist, sig_d, stats.mean_log_return, zero_dr
                                      int(n_paths), int(sim_days), int(n_states), float(block), int(seed))
 models = {name_: ModelView(name_, sim=sims[name_]) for name_ in sims}
 models[MODEL_LEVY] = ModelView(MODEL_LEVY, sig_day=sig_d)
-models[MODEL_REFL] = ModelView(MODEL_REFL, sig_day=sig_d)
 
 b_opt = models[lead].stop(confidence, horizon)
 d_opt = an.log_to_pct(b_opt)
@@ -177,19 +168,15 @@ st.title("Trailing-Stop-Risikoanalyse")
 st.caption(f"{name} · ISIN {isin if upload is None else '–'} · Quelle: {source} · "
            f"Stand {stats.date:%d.%m.%Y} · Modellhistorie ab {stats.history_start:%d.%m.%Y} ({stats.n_days} Tage)")
 
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Empfohlener Trailing-Abstand", fmt_pct(d_opt), help=f"Leitmodell: {lead}")
-c2.metric("Erster Stop-Kurs", f"{fmt_num(stop_price)} {cur}")
-c3.metric(f"P(Auslösung ≤ {horizon} Tage)", fmt_pct(models[lead].p(b_opt, horizon), 1))
-c4.metric("Halbwertszeit", f"{fmt_days(models[lead].halflife(b_opt), sim_days)} Tage")
-
 if not stats.has_intraday:
     st.warning("Die Daten enthalten kaum Tageshoch/-tief-Spannen. Simulierte Auslösungen beruhen dann "
                "faktisch nur auf Schlusskursen und unterschätzen das Risiko.")
 
 # ================================================================== I
-st.header("I. Ausgangsdaten")
-y1 = last_year(df_full)
+st.header("I. Marktdaten und Drawdowns")
+chart_start = df_full.index[-1] - pd.DateOffset(years=chart_years)
+chart_history = df_full[df_full.index > chart_start]
+drawdowns = top_drawdowns(chart_history["Close"])
 m = st.columns(6)
 m[0].metric("Aktueller Kurs", f"{fmt_num(P0)} {cur}", help=f"Schlusskurs {stats.date:%d.%m.%Y}")
 m[1].metric("Jahres-Vola (1 J.)", fmt_pct(stats.vol_annual_1y), help="σ der täglichen Log-Renditen · √252")
@@ -210,120 +197,205 @@ st.markdown(
 )
 
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=y1.index, y=y1["High"], line={"width": 0}, showlegend=False, hoverinfo="skip"))
-fig.add_trace(go.Scatter(x=y1.index, y=y1["Low"], fill="tonexty", line={"width": 0},
+fig.add_trace(go.Scatter(x=chart_history.index, y=chart_history["High"], line={"width": 0}, showlegend=False, hoverinfo="skip"))
+fig.add_trace(go.Scatter(x=chart_history.index, y=chart_history["Low"], fill="tonexty", line={"width": 0},
                          fillcolor="rgba(42,111,219,0.18)", name="Tagesspanne"))
-fig.add_trace(go.Scatter(x=y1.index, y=y1["Close"], name="Schlusskurs", line={"color": "#2a6fdb", "width": 2}))
+fig.add_trace(go.Scatter(x=chart_history.index, y=chart_history["Close"], name="Schlusskurs",
+                         line={"color": "#2a6fdb", "width": 2}))
+drawdown_colors = ["#c0392b", "#e07a1f", "#2e9e6a", "#8a5cc2", "#2a6fdb"]
+for rank, drawdown in enumerate(drawdowns):
+    episode = chart_history.loc[drawdown.peak_date:drawdown.trough_date, "Close"]
+    fig.add_trace(go.Scatter(
+        x=episode.index,
+        y=episode,
+        mode="lines+markers",
+        name=f"Drawdown {rank + 1}: {fmt_pct(drawdown.depth, 1)}",
+        line={"color": drawdown_colors[rank], "width": 4 if rank == 0 else 2},
+        marker={"size": 5},
+    ))
 fig.add_hline(y=stats.high_52w, line_dash="dot", line_color="#2e9e6a", annotation_text="52W-Hoch")
 fig.add_hline(y=stats.low_52w, line_dash="dot", line_color="#c0392b", annotation_text="52W-Tief")
 fig.add_hline(y=stop_price, line_dash="dash", line_color="#e07a1f", annotation_text="Erster Stop")
-fig.add_trace(go.Scatter(x=[stats.mdd_close.peak_date, stats.mdd_close.trough_date],
-                         y=[stats.mdd_close.peak_price, stats.mdd_close.trough_price], mode="markers+lines",
-                         marker={"size": 10, "color": "#c0392b"}, line={"dash": "dot", "color": "#c0392b"},
-                         name=f"Max. Drawdown {fmt_pct(-stats.mdd_close.depth, 1)}"))
-fig.update_layout(title="Kursverlauf letzte 12 Monate", yaxis_title=cur)
+fig.update_layout(title=f"Kursverlauf und größte Drawdowns ({chart_years} J.)", yaxis_title=cur)
 plot(fig, 420)
+drawdown_display = drawdown_table(drawdowns)
+drawdown_display["Hochdatum"] = drawdown_display["Hochdatum"].map(lambda date: date.strftime("%d.%m.%Y"))
+drawdown_display["Tiefdatum"] = drawdown_display["Tiefdatum"].map(lambda date: date.strftime("%d.%m.%Y"))
+drawdown_display["Rückgang"] = drawdown_display["Rückgang"].map(lambda depth: fmt_pct(depth, 1))
+st.dataframe(drawdown_display, hide_index=True, width="stretch")
+st.caption("Drawdowns sind Schlusskurs-basiert; die Dauer zählt Handelstage vom Hoch bis zum Tief.")
 
 # ================================================================== II
-st.header("II. Herleitung des optimalen Stop-Abstands")
-
-st.subheader("1. Wurzel-T-Gesetz")
-latex(rf"\sigma_{{Tag}} = \frac{{\sigma_{{Jahr}}}}{{\sqrt{{252}}}} = \frac{{{vol*100:.2f}\,\%}}{{15{{,}}87}} = {sig_d*100:.3f}\,\%")
-latex(rf"\sigma_{{{horizon}T}} = \sigma_{{Tag}}\cdot\sqrt{{{horizon}}} = {sig_d*100:.3f}\,\% \cdot {math.sqrt(horizon):.3f} = {sig_h*100:.3f}\,\%")
-
-st.subheader("2. Kontinuierlicher Pfad-Faktor (Reflexionsprinzip)")
-z_naive = norm.ppf(confidence)
-z_refl = an.z_fixed(confidence)
-b_levy = an.b_trailing(confidence, sig_d, horizon)
-z_levy = b_levy / sig_h
+st.header("II. TLDR")
 st.markdown(
-    f"Eine reine Endpunkt-Betrachtung prüft nur, ob der Kurs **am Ende** von {horizon} Tagen unter dem Stop liegt "
-    f"(z = Φ⁻¹({fmt_num(confidence, 3)}) = {fmt_num(z_naive, 3)}). Der Stop löst aber aus, sobald der Kurs ihn **irgendwann** "
-    f"im Zeitraum berührt. Nach dem Reflexionsprinzip wird jeder Pfad, der die Schranke berührt, mit gleicher "
-    f"Wahrscheinlichkeit darunter oder darüber enden – die Berührungswahrscheinlichkeit ist daher **doppelt** so "
-    f"groß wie die Endpunkt-Wahrscheinlichkeit (Pfad-Faktor 2):")
-latex(rf"P\Big(\min_{{t\le T}} \ln\tfrac{{S_t}}{{S_0}} \le -b\Big) = 2\,\Phi\!\Big(-\frac{{b}}{{\sigma_T}}\Big) \stackrel{{!}}{{=}} {alpha:.3f}"
-         rf"\;\Rightarrow\; z = \Phi^{{-1}}\!\Big(1-\tfrac{{{alpha:.3f}}}{{2}}\Big) = {z_refl:.3f}")
+    f"**Leitmodell:** {lead} · **Empfehlung:** {fmt_pct(d_opt)} Abstand "
+    f"(erster Stop-Kurs **{fmt_num(stop_price)} {cur}**) · "
+    f"**Halbwertszeit (Zeit bis 50 % Auslösewahrscheinlichkeit):** "
+    f"{fmt_days(models[lead].halflife(b_opt), sim_days)} Handelstage."
+)
+st.caption(
+    f"Modellvergleich bei {fmt_pct(confidence, 1)} Sicherheitsniveau und {horizon} Handelstagen. "
+    "Die Wahrscheinlichkeiten der Abstandsübersicht beziehen sich auf das Leitmodell."
+)
 
-st.subheader("3. Sigma-Niveau und Stop-Abstand")
-rows = []
-for label, z, b in [
-    ("Naiv (nur Endpunkt)", z_naive, z_naive * sig_h),
-    ("Fester Stop (Reflexion, Pfad-Faktor 2)", z_refl, z_refl * sig_h),
-    ("Nachlaufender Stop (Lévy-Formel)", z_levy, b_levy),
-]:
-    d = an.log_to_pct(b)
-    rows.append({"Methode": label, "z (σ-Niveau)": z, "Abstand": d, "Stop-Kurs": P0 * (1 - d)})
-for name_ in (MODEL_MARKOV, MODEL_BOOT, MODEL_GBM):
-    b = models[name_].stop(confidence, horizon)
-    d = an.log_to_pct(b)
-    rows.append({"Methode": f"Simulation: {name_}", "z (σ-Niveau)": b / sig_h, "Abstand": d, "Stop-Kurs": P0 * (1 - d)})
-deriv = pd.DataFrame(rows)
-latex(rf"b = z\cdot\sigma_{{{horizon}T}} = {z_refl:.3f}\cdot{sig_h*100:.3f}\,\% = {z_refl*sig_h*100:.3f}\,\%"
-         rf"\quad\Rightarrow\quad \text{{Abstand}} = 1-e^{{-b}} = {an.log_to_pct(z_refl*sig_h)*100:.2f}\,\%")
-st.dataframe(
-    deriv.style.format({"z (σ-Niveau)": lambda x: fmt_num(x, 3), "Abstand": lambda x: fmt_pct(x),
-                        "Stop-Kurs": lambda x: f"{fmt_num(x)} {cur}"}),
-    hide_index=True, width="stretch")
-st.info(
-    f"**Wichtig:** Das Reflexionsprinzip gilt für einen *festen* Stop. Ein *nachlaufender* Stop wird mit jedem neuen "
-    f"Hoch nachgezogen; sein Auslöser ist der Drawdown vom laufenden Hoch. Nach Lévy verhält sich dieser Drawdown "
-    f"wie |W_t| – ein Zwei-Schranken-Problem, daher z ≈ {fmt_num(z_levy)} statt {fmt_num(z_refl)}. Die Simulationen bilden "
-    f"zusätzlich Fat Tails, Volatilitäts-Cluster (Markov) und echte Tagesspannen ab.")
-st.success(f"**Empfehlung (Leitmodell {lead}):** Trailing-Abstand **{fmt_pct(d_opt)}** → erster Stop-Kurs "
-           f"**{fmt_num(stop_price)} {cur}** (Kurs {fmt_num(P0)} {cur}).")
+recommendations = model_recommendations(models, confidence, horizon, P0)
+recommendation_display = recommendations.copy()
+recommendation_display["Trailing-Abstand"] = recommendation_display["Trailing-Abstand"].map(fmt_pct)
+recommendation_display["Stop-Kurs"] = recommendation_display["Stop-Kurs"].map(
+    lambda price: f"{fmt_num(price)} {cur}"
+)
+p_horizon = f"P(Auslösung ≤ {horizon} T)"
+recommendation_display[p_horizon] = recommendation_display[p_horizon].map(lambda p: fmt_pct(p, 1))
+recommendation_display["Halbwertszeit (Börsentage)"] = recommendation_display[
+    "Halbwertszeit (Börsentage)"
+].map(lambda days: fmt_days(days, sim_days))
+st.dataframe(recommendation_display, hide_index=True, width="stretch")
 
-# Kurve P(Auslösung) über Abstand
-grid = np.linspace(0.002, max(0.25, d_opt * 2.5), 160)
-fig = go.Figure()
-for name_, mv in models.items():
-    ps = [mv.p(an.pct_to_log(d), horizon) for d in grid]
-    fig.add_trace(go.Scatter(x=grid * 100, y=np.array(ps) * 100, name=name_,
-                             line={"color": MODEL_COLORS[name_], "width": 3 if name_ == lead else 1.6,
-                                       "dash": "dot" if not mv.is_sim else None}))
-fig.add_hline(y=alpha * 100, line_dash="dash", line_color="#c0392b", annotation_text=f"{alpha*100:.1f} %")
-fig.add_vline(x=d_opt * 100, line_dash="dash", line_color="#444")
-fig.update_layout(title=f"Wahrscheinlichkeit der Auslösung innerhalb {horizon} Tagen je Stop-Abstand",
-                  xaxis_title="Trailing-Abstand (%)", yaxis_title="P(Auslösung) %", yaxis_range=[0, 60])
-plot(fig)
-
-with st.expander("Simulierte Beispielpfade und Modelldetails"):
-    lead_sim = sims.get(lead, sims[MODEL_MARKOV])
-    show_days = max(horizon, 20)
-    t = np.arange(0, show_days + 1)
-    fig = go.Figure()
-    sample = lead_sim.close_log[:60, :show_days]
-    for i in range(sample.shape[0]):
-        fig.add_trace(go.Scatter(x=t, y=P0 * np.exp(np.concatenate([[0], sample[i]])), mode="lines",
-                                 line={"width": 0.8, "color": "rgba(42,111,219,0.35)"}, showlegend=False,
-                                 hoverinfo="skip"))
-    qs = np.quantile(lead_sim.close_log[:, :show_days], [0.05, 0.5, 0.95], axis=0)
-    for q, lbl in zip(qs, ["5 %-Quantil", "Median", "95 %-Quantil"]):
-        fig.add_trace(go.Scatter(x=t, y=P0 * np.exp(np.concatenate([[0], q])), name=lbl, line={"width": 2}))
-    fig.add_hline(y=stop_price, line_dash="dash", line_color="#e07a1f", annotation_text="Erster Stop")
-    fig.add_vline(x=horizon, line_dash="dot")
-    fig.update_layout(title=f"Schlusskurspfade ({lead_sim.name})", xaxis_title="Börsentage", yaxis_title=cur)
-    plot(fig)
-
-    st.markdown(f"**Markov-Kette:** {n_states} Zustände nach Tagesrendite-Quantilen, Start in "
-                f"*{markov_model.labels[markov_model.start_state]}* (heutiger Zustand). Pro Zustand wird ein echter "
-                f"historischer Tag inkl. Hoch/Tief gezogen. Diagonale > {1/n_states:.2f} bedeutet Persistenz.")
-    fig = go.Figure(go.Heatmap(z=markov_model.transition, x=markov_model.labels, y=markov_model.labels,
-                               colorscale="Blues", text=np.round(markov_model.transition, 2),
-                               texttemplate="%{text}", colorbar={"title": "P"}))
-    fig.update_layout(title="Übergangsmatrix (Zeile = heute, Spalte = morgen)", yaxis_autorange="reversed")
-    plot(fig, 420)
-    st.caption("Innerhalb eines Tages ist unbekannt, ob Hoch oder Tief zuerst kam; die Simulation legt die "
-               "Reihenfolge je Tag zufällig fest (50/50). GBM-Tagesspannen folgen der exakten Max/Min-Verteilung "
-               "einer Brownschen Brücke.")
+distance_results = tldr_distance_table(models, lead, confidence, horizon, P0)
+distance_display = distance_results.copy()
+distance_display["Trailing-Abstand"] = distance_display["Trailing-Abstand"].map(
+    lambda distance: fmt_pct(distance, 0)
+)
+distance_display["Stop-Kurs"] = distance_display["Stop-Kurs"].map(
+    lambda price: f"{fmt_num(price)} {cur}"
+)
+for column in distance_display.columns:
+    if column.startswith("P(Auslösung"):
+        distance_display[column] = distance_display[column].map(lambda p: fmt_pct(p, 1))
+distance_display["Halbwertszeit (Börsentage)"] = distance_display[
+    "Halbwertszeit (Börsentage)"
+].map(lambda days: fmt_days(days, sim_days))
+st.dataframe(distance_display, hide_index=True, width="stretch")
+st.download_button(
+    "TLDR-Tabelle als CSV herunterladen",
+    distance_results.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+    file_name=f"trailing_stop_{isin}.csv",
+    mime="text/csv",
+)
 
 # ================================================================== III
-st.header("III. Gegenrechnungen & Realitätschecks")
+st.header("III. Modellergebnisse")
+st.subheader(f"Wahrscheinlichkeit der Auslösung innerhalb {horizon} Tagen je Stop-Abstand")
+grid = np.linspace(0.002, max(0.25, d_opt * 2.5), 160)
+fig = go.Figure()
+for name_, model in models.items():
+    probabilities = [model.p(an.pct_to_log(distance), horizon) for distance in grid]
+    fig.add_trace(go.Scatter(
+        x=grid * 100,
+        y=np.array(probabilities) * 100,
+        name=name_,
+        line={"color": MODEL_COLORS[name_], "width": 3 if name_ == lead else 1.6,
+              "dash": "dot" if not model.is_sim else None},
+    ))
+fig.add_hline(y=alpha * 100, line_dash="dash", line_color="#c0392b",
+              annotation_text=f"{alpha * 100:.1f} %")
+fig.add_vline(x=d_opt * 100, line_dash="dash", line_color="#444")
+fig.update_layout(
+    xaxis_title="Trailing-Abstand (%)",
+    yaxis_title="P(Auslösung) %",
+    yaxis_range=[0, 100],
+)
+plot(fig)
+
+descriptions = {
+    MODEL_MARKOV: (
+        "Tagesrenditen werden in Quantilzustände eingeteilt. Der nächste Zustand wird aus der "
+        "historischen Übergangsmatrix gezogen; anschließend wird ein historisches Tages-Tupel "
+        "mit Hoch und Tief aus diesem Zustand verwendet. So werden Abhängigkeiten zwischen "
+        "aufeinanderfolgenden Renditezuständen abgebildet."
+    ),
+    MODEL_BOOT: (
+        "Der stationäre Block-Bootstrap setzt Blöcke aufeinanderfolgender historischer "
+        "Tages-Tupel neu zusammen. Dadurch bleiben die beobachtete Renditeverteilung und "
+        "kurzfristige zeitliche Abhängigkeiten erhalten, ohne eine Verteilungsform vorzugeben."
+    ),
+    MODEL_GBM: (
+        "Die GBM simuliert Log-Renditen mit konstanter Volatilität. Tageshoch und -tief werden "
+        "aus den jeweiligen Brownschen-Brücken-Verteilungen bei festem Tagesendkurs gezogen. "
+        "Die beiden Extrema werden separat gezogen; ihr gemeinsames Verhalten ist daher angenähert."
+    ),
+    MODEL_LEVY: (
+        "Die Lévy-Formel ist eine analytische Referenz für einen nachlaufenden Stop unter "
+        "kontinuierlicher, driftloser Brownscher Bewegung. Sie nutzt keine empirischen "
+        "Renditeblöcke oder Tageshoch-/Tiefdaten."
+    ),
+}
+model_tabs = st.tabs(ALL_MODELS)
+for model_name, tab in zip(ALL_MODELS, model_tabs):
+    with tab:
+        model = models[model_name]
+        model_log_distance = model.stop(confidence, horizon)
+        model_distance = an.log_to_pct(model_log_distance)
+        model_columns = st.columns(3)
+        model_columns[0].metric("Empfohlener Abstand", fmt_pct(model_distance))
+        model_columns[1].metric(
+            f"P(Auslösung ≤ {horizon} T)",
+            fmt_pct(model.p(model_log_distance, horizon), 1),
+        )
+        model_columns[2].metric(
+            "Halbwertszeit",
+            f"{fmt_days(model.halflife(model_log_distance), sim_days)} Handelstage",
+        )
+        st.markdown(descriptions[model_name])
+
+        if model.is_sim:
+            drawdown_distribution = (
+                1 - np.exp(-sims[model_name].maxdd[:, 251].astype(float))
+            ) * 100
+            fig = go.Figure(go.Histogram(
+                x=drawdown_distribution,
+                nbinsx=80,
+                histnorm="percent",
+                marker_color=MODEL_COLORS[model_name],
+            ))
+            fig.update_layout(
+                title="Verteilung des maximalen Drawdowns in einem Jahr",
+                xaxis_title="Maximaler Drawdown (%)",
+                yaxis_title="% der Pfade",
+            )
+            plot(fig)
+
+        if model_name == MODEL_MARKOV:
+            st.markdown(
+                f"Die Simulation startet im heutigen Zustand "
+                f"*{markov_model.labels[markov_model.start_state]}*. "
+                f"Diagonale Werte über {1 / n_states:.2f} zeigen, wie häufig ein Zustand "
+                "auf sich selbst folgt."
+            )
+            fig = go.Figure(go.Heatmap(
+                z=markov_model.transition,
+                x=markov_model.labels,
+                y=markov_model.labels,
+                colorscale="Blues",
+                text=np.round(markov_model.transition, 2),
+                texttemplate="%{text}",
+                colorbar={"title": "P"},
+            ))
+            fig.update_layout(
+                title="Übergangsmatrix (Zeile = heute, Spalte = nächster Handelstag)",
+                yaxis_autorange="reversed",
+            )
+            plot(fig, 420)
+
+        if model_name == MODEL_LEVY:
+            days_axis = np.arange(1, sim_days + 1)
+            fig = go.Figure(go.Scatter(
+                x=days_axis,
+                y=model.curve(model_log_distance, sim_days) * 100,
+                name=MODEL_LEVY,
+                line={"color": MODEL_COLORS[MODEL_LEVY], "width": 2},
+            ))
+            fig.add_hline(y=50, line_dash="dash", annotation_text="50 %")
+            fig.update_layout(
+                title=f"Auslösewahrscheinlichkeit über die Zeit bei {fmt_pct(model_distance)} Abstand",
+                xaxis_title="Börsentage",
+                yaxis_title="Auslösewahrscheinlichkeit (%)",
+            )
+            plot(fig)
+
+# ================================================================== IV
+st.header("IV. Gegenrechnungen & Realitätschecks")
 st.subheader("Halbwertszeit")
-hl_fixed = an.halflife_fixed(b_opt, sig_d)
-latex(rf"2\,\Phi\!\Big(-\frac{{b}}{{\sigma_{{Tag}}\sqrt{{n}}}}\Big)=0{{,}}5 \;\Rightarrow\; "
-         rf"n = \Big(\frac{{b}}{{0{{,}}6745\cdot\sigma_{{Tag}}}}\Big)^2 = "
-         rf"\Big(\frac{{{b_opt*100:.3f}\,\%}}{{0{{,}}6745\cdot{sig_d*100:.3f}\,\%}}\Big)^2 = {hl_fixed:.1f}\ \text{{Tage}}")
 hl_rows = [{"Modell": n_, "Halbwertszeit (Börsentage)": fmt_days(mv.halflife(b_opt), sim_days)} for n_, mv in models.items()]
 cA, cB = st.columns([1, 2])
 cA.dataframe(pd.DataFrame(hl_rows), hide_index=True, width="stretch")
@@ -357,7 +429,6 @@ for name_, mv in models.items():
                      "P(1J-MDD ≥ Stop-Abstand)": fmt_pct(mv.p_mdd(b_opt, 252), 1)})
 cA, cB = st.columns([1, 2])
 cA.dataframe(pd.DataFrame(mdd_rows), hide_index=True, width="stretch")
-cA.caption("„Fester Stop (Reflexion)“ misst hier nur den Fall vom heutigen Kurs, nicht vom laufenden Hoch.")
 with cB:
     fig = go.Figure()
     for name_ in (MODEL_MARKOV, MODEL_BOOT, MODEL_GBM):
@@ -370,39 +441,5 @@ with cB:
                       xaxis_title="Max. Drawdown (%)", yaxis_title="% der Pfade")
     plot(fig)
 
-# ================================================================== IV
-st.header("IV. Strategisches Fazit")
-table = summary_table(models, lead, d_opt, P0, horizon, sim_days)
-p_col = f"P(Auslösung ≤ {horizon} T)"
-show = pd.DataFrame({
-    "Variante": table["Variante"],
-    "Trailing-Abstand": table["Trailing-Abstand"].map(lambda x: fmt_pct(x)),
-    "Stop-Kurs": table["Stop-Kurs"].map(lambda x: f"{fmt_num(x)} {cur}"),
-    p_col: table[p_col].map(lambda x: fmt_pct(x, 1)),
-    "Halbwertszeit (Börsentage)": table["Halbwertszeit (T)"].map(lambda x: fmt_days(x, sim_days)),
-})
-st.markdown(f"Leitmodell: **{lead}** · Sicherheitsniveau {fmt_num(confidence*100, 1)} % · {horizon} Börsentage")
-st.dataframe(show, hide_index=True, width="stretch")
-
-with st.expander("Vergleich aller Modelle"):
-    comp = {"Variante": table["Variante"], "Abstand": table["Trailing-Abstand"].map(lambda x: fmt_pct(x))}
-    comp[f"P {lead}"] = table[p_col].map(lambda x: fmt_pct(x, 1))
-    comp[f"HWZ {lead}"] = table["Halbwertszeit (T)"].map(lambda x: fmt_days(x, sim_days))
-    for col in table.columns:
-        if col.startswith("P "):
-            comp[col] = table[col].map(lambda x: fmt_pct(x, 1))
-        elif col.startswith("HWZ "):
-            comp[col] = table[col].map(lambda x: fmt_days(x, sim_days))
-    st.dataframe(pd.DataFrame(comp), hide_index=True, width="stretch")
-
-st.download_button("Fazit als CSV herunterladen", table.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
-                   file_name=f"trailing_stop_{isin}.csv", mime="text/csv")
-
-p_lead = models[lead].p(b_opt, horizon)
-st.markdown(
-    f"**Kurzfazit:** Mit {fmt_pct(d_opt)} Abstand (Stop {fmt_num(stop_price)} {cur}) liegt die Auslösewahrscheinlichkeit "
-    f"in {horizon} Börsentagen bei {fmt_pct(p_lead, 1)}. Ohne Trend wird der Stop nach etwa "
-    f"{fmt_days(models[lead].halflife(b_opt), sim_days)} Börsentagen mit 50 % Wahrscheinlichkeit erreicht. "
-    f"Der reale 1J-Max-Drawdown von {fmt_pct(mdd)} ist {fmt_num(mdd / d_opt, 1)}-mal so groß wie der Abstand.")
 st.caption("Statistische Modellrechnung auf Basis historischer Kurse, keine Anlageberatung. Kurslücken, "
            "Ausführungs-Slippage und Regimewechsel außerhalb der Historie sind nicht vollständig abgebildet.")
