@@ -16,10 +16,12 @@ TRADING_DAYS = 252
 
 
 def sigma_day(vol_annual: float) -> float:
+    """Umrechnung einer Jahresvolatilität in die Tagesvolatilität."""
     return vol_annual / math.sqrt(TRADING_DAYS)
 
 
 def sigma_horizon(vol_annual: float, days: float) -> float:
+    """Volatilität eines Horizonts von `days` Handelstagen."""
     return sigma_day(vol_annual) * math.sqrt(days)
 
 
@@ -29,11 +31,13 @@ def log_to_pct(b: float) -> float:
 
 
 def pct_to_log(d: float) -> float:
+    """Prozentualer Abstand -> Log-Abstand."""
     return -math.log(1.0 - d)
 
 
 # ---------- fester Stop ----------
 def p_fixed(b: float, sig_day: float, days: float) -> float:
+    """Auslösewahrscheinlichkeit eines festen Stops nach dem Reflexionsprinzip."""
     if days <= 0:
         return 0.0
     return float(min(1.0, 2.0 * norm.cdf(-b / (sig_day * math.sqrt(days)))))

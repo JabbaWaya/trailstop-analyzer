@@ -38,6 +38,7 @@ class BaseStats:
 
 
 def last_year(df: pd.DataFrame) -> pd.DataFrame:
+    """Schneidet die letzten zwölf Monate einer Kursreihe heraus."""
     start = df.index[-1] - pd.DateOffset(years=1)
     return df[df.index > start]
 
@@ -60,6 +61,7 @@ def _make_drawdown(
     peak_index: int,
     trough_index: int,
 ) -> Drawdown:
+    """Baut eine Drawdown-Episode aus bekannten Peak- und Tiefindizes."""
     peak_price = float(peak_series.iloc[peak_index])
     trough_price = float(low_series.iloc[trough_index])
     return Drawdown(

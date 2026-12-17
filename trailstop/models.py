@@ -17,6 +17,7 @@ class Paths:
 
 
 def _demean(hist: np.ndarray, zero_drift: bool) -> np.ndarray:
+    """Entfernt die historische Durchschnittsrendite, falls kein Trend gewünscht ist."""
     hist = hist.astype(np.float64).copy()
     if zero_drift:
         hist -= hist[:, 0].mean()  # Verschiebt Close, High und Low gleichermaßen
@@ -66,6 +67,7 @@ class MarkovModel:
 
 
 def fit_markov(hist: np.ndarray, n_states: int) -> MarkovModel:
+    """Schätzt Quantilzustände und Übergangsmatrix aus historischen Renditen."""
     r = hist[:, 0]
     qs = np.quantile(r, np.linspace(0, 1, n_states + 1))
     qs[0], qs[-1] = -np.inf, np.inf

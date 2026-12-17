@@ -18,9 +18,13 @@ Die lokale App ist unter http://localhost:8501 erreichbar. Für ISIN-/Ticker-Suc
 und Yahoo-Kursabruf wird eine Internetverbindung benötigt; API-Schlüssel sind nicht
 erforderlich. Eine lokale CSV-Datei kann auch ohne Kursabruf verwendet werden.
 
+Die Menüzeile oben enthält zwei Sichten: **Einzelanalyse** ausführlich für ein
+Papier und **Übersicht** für eine Liste mehrerer Papiere. Weitere Sichten können
+später ergänzt werden.
+
 ## Wertpapier und Kursdaten auswählen
 
-In der Seitenleiste gibt es drei Wege, Kursdaten zu laden:
+In der **Einzelanalyse** gibt es in der Seitenleiste drei Wege, Kursdaten zu laden:
 
 - **ISIN oder WKN:** eingeben und bei mehreren Treffern den Börsenplatz auswählen.
   Falls ein Listing keine ausreichenden Daten liefert, versucht die App weitere Treffer.
@@ -43,7 +47,7 @@ Seitenleiste einstellen.
 | Historie für Modelle | Vergangene Kursdaten für die Modelle (1–10 Jahre, Standard 3). |
 | Kursdiagramm | Chart und Drawdowns für 1, 2 oder 3 Jahre; unabhängig von der Modellhistorie. |
 | Vola-Basis | Volatilität des letzten Jahres oder der Modellhistorie für Formeln und GBM. |
-| Leitmodell | Modell, dessen Empfehlung und Wahrscheinlichkeiten in der TLDR hervorgehoben werden. |
+| Leitmodell | Modell, dessen Empfehlung und Wahrscheinlichkeiten in der TLDR hervorgehoben werden (Standard: GBM-Monte-Carlo). |
 | Markttrend | Ohne Trend entfernt die historische Durchschnittsrendite; historischer Trend behält sie bei. |
 
 Unter **Simulationseinstellungen** können Pfadanzahl, Simulationslänge,
@@ -51,6 +55,24 @@ Markov-Zustände, mittlere Bootstrap-Blocklänge und Zufalls-Seed angepasst werd
 Die Standardwerte sind 10.000 Pfade, 504 Tage, 5 Zustände, 5 Tage Blocklänge und
 Seed 42. Änderungen an simulationsrelevanten Einstellungen können die Neuberechnung
 einige Sekunden dauern lassen.
+
+## Übersicht mehrerer Papiere
+
+In der Sicht **Übersicht** kannst du eine CSV-/TXT-Datei hochladen oder Kennungen
+direkt in das Textfeld einfügen. Pro Zeile steht eine WKN oder ISIN; ein optionaler
+Header wie `Kennung;Name` wird ignoriert, und die erste Spalte wird als Kennung
+verwendet. Gemischte Listen sind erlaubt. Leerzeichen und Groß-/Kleinschreibung
+spielen keine Rolle. Duplikate werden entfernt; ungültige Kennungen und Zeilen
+ohne ausreichende Kursdaten werden gemeldet, statt die ganze Berechnung abzubrechen.
+Aus Performancegründen werden höchstens 25 Kennungen ausgewertet.
+
+Die Einstellungen in der Sidebar gelten für alle Papiere. Nach dem Klick auf
+**Übersicht berechnen** wird je Papier nur das Leitmodell simuliert – standardmäßig
+GBM-Monte-Carlo. Die Tabelle zeigt Name, Ticker, aktuellen Kurs, Datum, empfohlenen
+Trailing-Abstand, ersten Stop-Kurs, Auslösewahrscheinlichkeit im gewählten Horizont
+und die Halbwertszeit. Über den CSV-Download lassen sich die Rohwerte weiterverarbeiten;
+der Button **Details** öffnet die vollständige Einzelanalyse des jeweiligen Papiers.
+Für die Übersicht werden keine Drawdown-Diagramme und kein Modellvergleich berechnet.
 
 ## Bericht lesen
 

@@ -36,10 +36,12 @@ class TickerCandidate:
 
     @property
     def suffix(self) -> str:
+        """Yahoo-Börsensuffix des Symbols."""
         return "." + self.symbol.rsplit(".", 1)[1] if "." in self.symbol else ""
 
     @property
     def rank(self) -> int:
+        """Präferenzrang des Börsenplatzes (niedriger ist besser)."""
         try:
             return SUFFIX_RANK.index(self.suffix)
         except ValueError:
@@ -47,6 +49,7 @@ class TickerCandidate:
 
     @property
     def label(self) -> str:
+        """Anzeigetext für die Auswahl in der App."""
         parts = [self.symbol]
         if self.exchange:
             parts.append(self.exchange)
@@ -77,6 +80,7 @@ def is_valid_wkn(wkn: str) -> bool:
 
 
 def _yahoo_search(identifier: str) -> list[TickerCandidate]:
+    """Sucht Yahoo-Ticker über die Yahoo-Suche."""
     try:
         import yfinance as yf
         from yfinance.exceptions import YFException
@@ -95,6 +99,7 @@ def _yahoo_search(identifier: str) -> list[TickerCandidate]:
 
 
 def _openfigi(identifier: str, id_type: str = "ID_ISIN") -> list[TickerCandidate]:
+    """Sucht Yahoo-Ticker über die OpenFIGI-API."""
     try:
         resp = requests.post(
             "https://api.openfigi.com/v3/mapping",
@@ -124,6 +129,7 @@ def _openfigi(identifier: str, id_type: str = "ID_ISIN") -> list[TickerCandidate
 
 
 def _resolve_candidates(identifier: str, id_type: str) -> list[TickerCandidate]:
+    """Führt Yahoo- und OpenFIGI-Treffer zusammen und sortiert nach Börsenpräferenz."""
     seen: dict[str, TickerCandidate] = {}
     found = _yahoo_search(identifier) + _openfigi(identifier, id_type)
     german = (".F", ".SG", ".MU", ".DU", ".BE", ".HM")
@@ -152,6 +158,7 @@ def resolve_isin(isin: str) -> list[TickerCandidate]:
 
 
 def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    """Bereinigt und normalisiert eine OHLC-Tabelle."""
     df = df[["Open", "High", "Low", "Close"]].astype(float).copy()
     df = df[df["Close"] > 0].dropna(subset=["Close"])
     for col in ("Open", "High", "Low"):

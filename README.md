@@ -1,10 +1,10 @@
 # trailstop-analyzer
 
-Interaktive Risikoanalyse für Trailing Stops. Nach Eingabe einer ISIN oder WKN sucht die App das Wertpapier, lädt die Kurshistorie und berechnet, **wie weit unter dem Kurs ein Trailing Stop liegen sollte**, damit er innerhalb eines gewählten Zeitraums *nicht* auslöst (Standard: 95 % Wahrscheinlichkeit über die nächsten 10 Börsentage).
+Interaktive Risikoanalyse für Trailing Stops. Die Menüzeile bietet zwei Sichten: Die **Einzelanalyse** sucht zu einer ISIN oder WKN das Wertpapier, lädt die Kurshistorie und berechnet, **wie weit unter dem Kurs ein Trailing Stop liegen sollte**, damit er innerhalb eines gewählten Zeitraums *nicht* auslöst (Standard: 95 % Wahrscheinlichkeit über die nächsten 10 Börsentage). Die **Übersicht** nimmt eine Liste mehrerer WKNs/ISINs entgegen und zeigt die empfohlenen Stops aller Papiere in einer Tabelle. Leitmodell ist standardmäßig GBM-Monte-Carlo.
 
 Statt sich nur auf eine Volatilitätsformel zu stützen, **simuliert die App zehntausende Kurspfade** mit drei Modellen (Markov-Kette, historischer Block-Bootstrap, geometrische Brownsche Bewegung) und prüft den Stop auf jedem Pfad, einschließlich Tageshoch und Tagestief. Eine analytische Lévy-Referenz ergänzt den Modellvergleich.
 
-Die Ausgabe folgt vier Abschnitten:
+Die ausführliche Einzelanalyse folgt vier Abschnitten:
 
 | Abschnitt | Inhalt |
 |---|---|
@@ -99,17 +99,23 @@ just lint   # Prüft den Code mit Ruff
 ## Projektstruktur
 
 ```
-app.py                  Streamlit-App (Oberfläche, Diagramme, Abschnitte I–IV)
+app.py                  Einstiegspunkt mit Menüzeile (Einzelanalyse / Übersicht)
+views/
+  detail.py             Einzelanalyse mit Abschnitten I–IV
+  overview.py           Kennungsliste, Übersichtstabelle, CSV-Export, Sprung in die Detailsicht
+  common.py             Geteilte Einstellungen, Caches und Analysehelfer
 environment.yml         Conda-Umgebung
 trailstop/
   data.py               ISIN-/WKN-Prüfung, Kennung → Ticker (Yahoo-Suche, OpenFIGI), Kursdownload, CSV-Import
+  identifiers.py        Einlesen gemischter WKN-/ISIN-Listen (Header, Duplikate, Fehler)
   stats.py              Volatilität, 52-Wochen-Hoch/-Tief, Drawdown-Episoden, Tages-Tupel (Schluss, Hoch, Tief)
   analytic.py           Formeln: Wurzel-T, Reflexionsprinzip, Lévy-Formel für nachlaufende Stops, Halbwertszeiten
   models.py             Pfadgeneratoren: Markov-Kette, stationärer Block-Bootstrap, GBM mit Brownscher Brücke
   engine.py             Trailing-Stop-Auswertung auf simulierten Pfaden (laufender Max-Drawdown je Pfad)
-  report.py             Gemeinsame Modellschnittstelle, Tabellen für Drawdowns und TLDR
+  report.py             Gemeinsame Modellschnittstelle, Tabellen für Drawdowns, TLDR und Leitmodell-Zeilen
 tests/test_core.py      Unit-Tests (Formeln, Simulation vs. Formel, CSV-Import, Kennzahlen)
-tests/test_app.py       Streamlit-Integrationstest der Berichtsausgabe
+tests/test_identifiers.py Unit-Tests für Kennungslisten
+tests/test_app.py       Streamlit-Integrationstests für Einzelanalyse und Übersicht
 docs/ANWENDERHANDBUCH.md Kurze Anleitung für Anwender
 docs/METHODIK.md        Ausführliche Beschreibung von Daten, Modellen und Formeln
 PLAN.md                 Ursprünglicher Umsetzungsplan

@@ -88,7 +88,7 @@ Jedes Modell erzeugt $N$ Pfade (Standard 10 000) mit $D$ Tagen (Standard 504) au
 
 **Trend:** Bei *„Ohne Trend“* wird die mittlere Tagesrendite der Historie von $r$, $h$ und $l$ gleichermaßen abgezogen (die Form jedes Tages bleibt erhalten, die Drift wird null). Bei *„Historischer Trend“* bleiben die Daten unverändert, und die GBM erhält die historische mittlere Log-Rendite als Drift.
 
-### 4.1 Markov-Kette (Standard-Leitmodell)
+### 4.1 Markov-Kette
 
 1. Die historischen Tagesrenditen werden in $k$ Quantilklassen (Standard 5) eingeteilt = Zustände, z. B. *stark fallend, fallend, seitwärts, steigend, stark steigend*.
 2. Die Übergangsmatrix $P_{ij}$ = P(Zustand $j$ morgen | Zustand $i$ heute) wird aus aufeinanderfolgenden Tagen geschätzt, mit Laplace-Glättung (+0,5 je Zelle).
@@ -126,14 +126,15 @@ Ein Stop mit Log-Abstand $b$ ist bis Tag $t$ genau dann ausgelöst, wenn $DD_t \
 | Halbwertszeit | Erster Tag $t$, an dem der **Median** von $DD_t$ über alle Pfade $\ge b$ ist; „> D“, falls nie innerhalb der Simulationslänge |
 | P(1-Jahres-MDD ≥ realer MDD) | Anteil der Pfade mit $DD_{252} \ge \ln\big(1/(1-\text{MDD}_{real})\big)$, mit dem Hoch→Tief-Drawdown |
 
-## 6. Bericht (`trailstop/report.py`, `app.py`)
+## 6. Bericht (`trailstop/report.py`, `views/`)
 
-- **Geeignete Modelle:** Markov-Kette, Block-Bootstrap, GBM-Monte-Carlo und die Lévy-Formel als analytische Referenz. Das Reflexionsprinzip für den festen Stop ist kein auswählbares Modell. Die gemeinsame Schnittstelle `ModelView` liefert Stop-Abstand, Wahrscheinlichkeit, Kurve, Halbwertszeit und Drawdown-Wahrscheinlichkeit.
+- **Geeignete Modelle:** Markov-Kette, Block-Bootstrap, GBM-Monte-Carlo und die Lévy-Formel als analytische Referenz. Das Reflexionsprinzip für den festen Stop ist kein auswählbares Modell. Die gemeinsame Schnittstelle `ModelView` liefert Stop-Abstand, Wahrscheinlichkeit, Kurve, Halbwertszeit und Drawdown-Wahrscheinlichkeit. Standard-Leitmodell ist GBM-Monte-Carlo.
+- **Sichten:** Die Menüzeile unterscheidet die Einzelanalyse (alle Abschnitte und Modelle) von der Übersicht. Letztere liest eine Kennungsliste, wendet dieselben Einstellungen an und simuliert je Papier nur das Leitmodell; die Werte stammen aus `lead_summary` in `trailstop/report.py`. Damit bleiben Laufzeit und Speicherbedarf bei mehreren Papieren begrenzt.
 - **II. TLDR:** Eine Modellübersicht zeigt empfohlenen Abstand, ersten Stop-Kurs, Auslösewahrscheinlichkeit im gewählten Zeitraum und Halbwertszeit je Modell. Die zweite Tabelle enthält mindestens fünf aufeinanderfolgende ganze Prozentabstände, die die Modell-Empfehlungen umfassen. Sie zeigt Stop-Kurs und Wahrscheinlichkeiten des Leitmodells für 10, 21, 63 und 126 Handelstage sowie dessen Halbwertszeit.
 - **III. Modellergebnisse:** Das gemeinsame Diagramm vergleicht die Auslösewahrscheinlichkeiten nach Stop-Abstand. Ein Tab je geeignetem Modell erläutert Annahmen und zeigt passende Ergebnisse. Simulationsmodelle zeigen unter anderem die Verteilung des maximalen Ein-Jahres-Drawdowns; der Markov-Tab zeigt zusätzlich die Übergangsmatrix.
 - **IV. Gegenrechnungen:** Halbwertszeit und Auslösekurve über die Zeit sowie Abgleich mit dem realen 1-Jahres-Max-Drawdown. Dieser verwendet weiterhin den intraday-basierten Drawdown $1-L_t/\max_{s\le t}H_s$.
 
-## 7. Validierung (`tests/test_core.py`)
+## 7. Validierung (`tests/test_core.py`, `tests/test_identifiers.py`, `tests/test_app.py`)
 
 - $z$ für das Reflexionsprinzip ist 1,96 und ergibt genau 5 %.
 - Lévy-Formel ≈ 2 × Formel für den festen Stop bei kleinen Wahrscheinlichkeiten.
@@ -142,6 +143,8 @@ Ein Stop mit Log-Abstand $b$ ist bis Tag $t$ genau dann ausgelöst, wenn $DD_t \
 - Quantil-basierter Stop und empirische Auslösewahrscheinlichkeit stimmen überein; Zeilen der Markov-Matrix summieren auf 1; Bootstrap ohne Trend hat Mittelwert null.
 - Erkennung von Hoch und Tief beim Max-Drawdown, deutscher CSV-Import, Basiskennzahlen.
 - Ranking getrennter Schlusskurs-Drawdown-Episoden und ihre Dauer in Handelstagen.
+- Gemischte Kennungslisten mit Header, Duplikaten und ungültigen ISIN-Prüfziffern; Standard-Leitmodell und `lead_summary`.
+- Streamlit-Integrationstests für die vier Berichtsabschnitte, den Standardwert des Leitmodells und die Übersichtstabelle.
 
 ## 8. Warum die Methoden unterschiedliche Ergebnisse liefern
 

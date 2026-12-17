@@ -27,10 +27,12 @@ from trailstop.models import (
 )
 from trailstop.report import (
     ALL_MODELS,
+    DEFAULT_LEAD_MODEL,
     MODEL_LEVY,
     ModelView,
     distance_grid,
     drawdown_table,
+    lead_summary,
     model_recommendations,
     tldr_distance_table,
 )
@@ -296,3 +298,23 @@ def test_base_stats_runs():
     st, _dm = compute_base_stats(df, 3)
     assert 0.1 < st.vol_annual < 0.2
     assert st.mdd_intraday.depth >= st.mdd_close.depth
+
+
+def test_default_lead_model_is_gbm_monte_carlo():
+    assert DEFAULT_LEAD_MODEL == "GBM-Monte-Carlo"
+    assert ALL_MODELS.index(DEFAULT_LEAD_MODEL) == 2
+
+
+def test_lead_summary_uses_selected_model():
+    from types import SimpleNamespace
+
+    model = SimpleNamespace(
+        stop=lambda confidence, horizon: an.pct_to_log(0.10),
+        p=lambda log_distance, days: 0.05,
+        halflife=lambda log_distance: 42,
+    )
+    summary = lead_summary(model, 0.95, 10, 100.0)
+    assert summary["Trailing-Abstand"] == pytest.approx(0.10)
+    assert summary["Stop-Kurs"] == pytest.approx(90.0)
+    assert summary["P(Auslösung ≤ 10 T)"] == pytest.approx(0.05)
+    assert summary["Halbwertszeit (Börsentage)"] == 42

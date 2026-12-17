@@ -26,6 +26,7 @@ class StopResult:
 
     @property
     def n_days(self) -> int:
+        """Anzahl simulierter Handelstage."""
         return self.maxdd.shape[1]
 
     def stop_for_confidence(self, confidence: float, horizon: int) -> float:
@@ -33,6 +34,7 @@ class StopResult:
         return float(np.quantile(self.maxdd[:, horizon - 1], confidence))
 
     def p_trigger(self, b: float, days: int) -> float:
+        """Anteil der Pfade mit Auslösung bis Tag `days`."""
         return float(np.mean(self.maxdd[:, days - 1] >= b))
 
     def trigger_curve(self, b: float) -> np.ndarray:
@@ -45,10 +47,12 @@ class StopResult:
         return float(i + 1) if i < self.n_days else float("inf")
 
     def p_maxdd_at_least(self, depth_log: float, days: int) -> float:
+        """Anteil der Pfade mit einem Max-Drawdown von mindestens `depth_log`."""
         return float(np.mean(self.maxdd[:, days - 1] >= depth_log))
 
 
 def evaluate(name: str, paths: Paths, rng: np.random.Generator) -> StopResult:
+    """Wertet einen Pfadsatz für alle Stop-Abstände aus."""
     r, h, lo = paths.r, paths.h, paths.l
     close = np.cumsum(r, axis=1)
     prev_close = close - r

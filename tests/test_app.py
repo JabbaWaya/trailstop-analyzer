@@ -10,7 +10,8 @@ from streamlit.testing.v1 import AppTest
 
 from trailstop.models import Paths
 
-APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
+ROOT = Path(__file__).resolve().parents[1]
+APP_PATH = ROOT / "app.py"
 
 
 def _mock_prices() -> pd.DataFrame:
@@ -64,6 +65,8 @@ def test_report_sections_models_and_independent_chart_history():
         app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
         assert not app.exception, app.exception
         assert app.text_input[0].label == "ISIN oder WKN"
+        lead = next(widget for widget in app.selectbox if widget.label.startswith("Leitmodell"))
+        assert lead.value == "GBM-Monte-Carlo"
         app.text_input[0].set_value("A0Q4DC").run()
         assert not app.exception, app.exception
 
@@ -100,3 +103,35 @@ def test_report_sections_models_and_independent_chart_history():
         assert model_history.value == 1
         assert chart_history.value == 3
         assert all(call.args[1] >= 3 for call in load_prices.call_args_list)
+
+
+def test_overview_lists_papers_and_reports_invalid_lines():
+    paper = SimpleNamespace(
+        name="Mock asset",
+        symbol="MOCK.DE",
+        currency="EUR",
+        stats=SimpleNamespace(date=pd.Timestamp(2026, 12, 17), price=100.0),
+    )
+    model = SimpleNamespace(
+        stop=lambda confidence, horizon: 0.10,
+        p=lambda log_distance, days: 0.05,
+        halflife=lambda log_distance: 42,
+    )
+    analysis = SimpleNamespace(models={"GBM-Monte-Carlo": model})
+    with (
+        patch("views.overview.symbols_for_identifier", return_value=["MOCK.DE"]),
+        patch("views.overview.load_paper", return_value=paper),
+        patch("views.overview.analyze_paper", return_value=analysis),
+    ):
+        code = (
+            f"import sys\nsys.path.insert(0, {str(ROOT)!r})\n"
+            "from views.overview import render_overview\nrender_overview()\n"
+        )
+        app = AppTest.from_string(code, default_timeout=30).run()
+        assert not app.exception, app.exception
+        app.text_area[0].set_value("A0Q4DC\nIE00B4L5YC18\nBAD").run()
+        assert not app.exception, app.exception
+        app.button[0].click().run()  # "Übersicht berechnen"
+        assert not app.exception, app.exception
+        assert len(app.dataframe) >= 1
+        assert len(app.button) == 3  # Berechnen + zwei Detail-Buttons
