@@ -40,7 +40,7 @@ def test_report_sections_models_and_independent_chart_history():
     prices = _mock_prices()
     candidates = [SimpleNamespace(symbol="MOCK", label="Mock listing")]
     with (
-        patch("trailstop.data.resolve_isin", return_value=candidates),
+        patch("trailstop.data.resolve_identifier", return_value=candidates),
         patch(
             "trailstop.data.load_yahoo",
             return_value=(prices, "EUR", "Mock asset"),
@@ -62,6 +62,9 @@ def test_report_sections_models_and_independent_chart_history():
         ),
     ):
         app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+        assert not app.exception, app.exception
+        assert app.text_input[0].label == "ISIN oder WKN"
+        app.text_input[0].set_value("A0Q4DC").run()
         assert not app.exception, app.exception
 
         headers = [

@@ -12,8 +12,8 @@ Ein Stop mit Abstand $d$ unter einem Hoch $P$ liegt bei $P\,(1-d)$.
 
 ## 1. Daten (`trailstop/data.py`)
 
-1. **ISIN-Prüfung:** Format (2 Buchstaben + 9 alphanumerische Zeichen + Prüfziffer) und Luhn-Prüfziffer.
-2. **ISIN → Ticker:** Yahoo-Finance-Suche und OpenFIGI-Mapping-API. OpenFIGI-Börsencodes werden in Yahoo-Suffixe übersetzt (z. B. `GY → .DE`, `GR → .F`, `NA → .AS`). Da Yahoo das Xetra-Listing oft nicht liefert, wird aus jedem deutschen Regionalbörsen-Listing (`.F`, `.SG`, `.MU`, …) ein `.DE`-Kandidat abgeleitet.
+1. **Kennungsprüfung:** ISIN-Format (2 Buchstaben + 9 alphanumerische Zeichen + Prüfziffer) mit Luhn-Prüfziffer oder WKN-Format (6 alphanumerische Zeichen).
+2. **ISIN/WKN → Ticker:** Yahoo-Finance-Suche und OpenFIGI-Mapping-API (OpenFIGI-Kennung `ID_ISIN` bzw. `ID_WERTPAPIER`). OpenFIGI-Börsencodes werden in Yahoo-Suffixe übersetzt (z. B. `GY → .DE`, `GR → .F`, `NA → .AS`). Da Yahoo das Xetra-Listing oft nicht liefert, wird aus jedem deutschen Regionalbörsen-Listing (`.F`, `.SG`, `.MU`, …) ein `.DE`-Kandidat abgeleitet.
 3. **Reihenfolge:** Xetra (`.DE`) → andere deutsche Börsen → Euro-Börsen (`.AS`, `.PA`, `.MI`, …) → `.SW`, `.L` → USA → Rest. Scheitert der gewählte Ticker oder hat er weniger als 120 Tage, wird der nächste versucht.
 4. **Kurse:** tägliche OHLC-Daten von Yahoo mit `auto_adjust=True` (um Dividenden/Splits bereinigt), Historie = Modelljahre + 1 Jahr.
 5. **Bereinigung:** Zeilen ohne positiven Schlusskurs entfallen; fehlende Eröffnung = Vortagesschluss; `Hoch ≥ max(Eröffnung, Schluss)` und `Tief ≤ min(Eröffnung, Schluss)` werden erzwungen; eine Zeile pro Kalendertag.

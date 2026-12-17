@@ -1,4 +1,4 @@
-"""ISIN-Auflösung und Kursdaten (yfinance, CSV-Fallback)."""
+"""Wertpapier-Auflösung und Kursdaten (yfinance, CSV-Fallback)."""
 from __future__ import annotations
 
 import io
@@ -12,6 +12,7 @@ import requests
 logger = logging.getLogger(__name__)
 
 ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
+WKN_RE = re.compile(r"^[A-Z0-9]{6}$")
 
 # Bloomberg-Börsencode (OpenFIGI) -> Yahoo-Suffix
 FIGI_EXCH_TO_YAHOO = {
@@ -70,14 +71,19 @@ def is_valid_isin(isin: str) -> bool:
     return total % 10 == 0
 
 
-def _yahoo_search(isin: str) -> list[TickerCandidate]:
+def is_valid_wkn(wkn: str) -> bool:
+    """Formatprüfung einer Wertpapierkennnummer."""
+    return bool(WKN_RE.fullmatch(wkn.strip().upper()))
+
+
+def _yahoo_search(identifier: str) -> list[TickerCandidate]:
     try:
         import yfinance as yf
         from yfinance.exceptions import YFException
 
-        quotes = yf.Search(isin, max_results=15, news_count=0).quotes
+        quotes = yf.Search(identifier, max_results=15, news_count=0).quotes
     except (OSError, ValueError, YFException) as exc:
-        logger.warning("Yahoo Finance search failed for ISIN %s: %s", isin, exc)
+        logger.warning("Yahoo Finance search failed for %s: %s", identifier, exc)
         return []
     out = []
     for q in quotes or []:
@@ -88,24 +94,24 @@ def _yahoo_search(isin: str) -> list[TickerCandidate]:
     return out
 
 
-def _openfigi(isin: str) -> list[TickerCandidate]:
+def _openfigi(identifier: str, id_type: str = "ID_ISIN") -> list[TickerCandidate]:
     try:
         resp = requests.post(
             "https://api.openfigi.com/v3/mapping",
-            json=[{"idType": "ID_ISIN", "idValue": isin}],
+            json=[{"idType": id_type, "idValue": identifier}],
             timeout=10,
         )
         resp.raise_for_status()
         response = resp.json()
     except (requests.RequestException, ValueError) as exc:
-        logger.warning("OpenFIGI lookup failed for ISIN %s: %s", isin, exc)
+        logger.warning("OpenFIGI lookup failed for %s: %s", identifier, exc)
         return []
     if not isinstance(response, list) or not response or not isinstance(response[0], dict):
-        logger.warning("OpenFIGI returned an unexpected response for ISIN %s", isin)
+        logger.warning("OpenFIGI returned an unexpected response for %s", identifier)
         return []
     data = response[0].get("data", [])
     if not isinstance(data, list):
-        logger.warning("OpenFIGI returned invalid ticker data for ISIN %s", isin)
+        logger.warning("OpenFIGI returned invalid ticker data for %s", identifier)
         return []
     out = []
     for row in data:
@@ -117,17 +123,32 @@ def _openfigi(isin: str) -> list[TickerCandidate]:
     return out
 
 
-def resolve_isin(isin: str) -> list[TickerCandidate]:
-    """Alle gefundenen Yahoo-Ticker zur ISIN, nach Börsenpräferenz sortiert."""
-    isin = isin.strip().upper()
+def _resolve_candidates(identifier: str, id_type: str) -> list[TickerCandidate]:
     seen: dict[str, TickerCandidate] = {}
-    found = _yahoo_search(isin) + _openfigi(isin)
+    found = _yahoo_search(identifier) + _openfigi(identifier, id_type)
     german = (".F", ".SG", ".MU", ".DU", ".BE", ".HM")
     derived = [TickerCandidate(c.symbol.rsplit(".", 1)[0] + ".DE", c.name, "Xetra (abgeleitet)", "abgeleitet")
                for c in found if c.suffix in german]
     for cand in found + derived:
         seen.setdefault(cand.symbol, cand)
     return sorted(seen.values(), key=lambda c: (c.rank, c.symbol))
+
+
+def resolve_identifier(identifier: str) -> list[TickerCandidate]:
+    """Alle Yahoo-Ticker zu einer ISIN oder WKN, nach Börsenpräferenz sortiert."""
+    identifier = identifier.strip().upper()
+    if is_valid_isin(identifier):
+        id_type = "ID_ISIN"
+    elif is_valid_wkn(identifier):
+        id_type = "ID_WERTPAPIER"
+    else:
+        raise ValueError("Kennung muss eine gültige ISIN oder eine sechsstellige WKN sein.")
+    return _resolve_candidates(identifier, id_type)
+
+
+def resolve_isin(isin: str) -> list[TickerCandidate]:
+    """Alle gefundenen Yahoo-Ticker zur ISIN, nach Börsenpräferenz sortiert."""
+    return _resolve_candidates(isin.strip().upper(), "ID_ISIN")
 
 
 def _clean_ohlc(df: pd.DataFrame) -> pd.DataFrame:

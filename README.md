@@ -1,6 +1,6 @@
 # trailstop-analyzer
 
-Interaktive Risikoanalyse für Trailing Stops. Nach Eingabe einer ISIN sucht die App das Wertpapier, lädt die Kurshistorie und berechnet, **wie weit unter dem Kurs ein Trailing Stop liegen sollte**, damit er innerhalb eines gewählten Zeitraums *nicht* auslöst (Standard: 95 % Wahrscheinlichkeit über die nächsten 10 Börsentage).
+Interaktive Risikoanalyse für Trailing Stops. Nach Eingabe einer ISIN oder WKN sucht die App das Wertpapier, lädt die Kurshistorie und berechnet, **wie weit unter dem Kurs ein Trailing Stop liegen sollte**, damit er innerhalb eines gewählten Zeitraums *nicht* auslöst (Standard: 95 % Wahrscheinlichkeit über die nächsten 10 Börsentage).
 
 Statt sich nur auf eine Volatilitätsformel zu stützen, **simuliert die App zehntausende Kurspfade** mit drei Modellen (Markov-Kette, historischer Block-Bootstrap, geometrische Brownsche Bewegung) und prüft den Stop auf jedem Pfad, einschließlich Tageshoch und Tagestief. Eine analytische Lévy-Referenz ergänzt den Modellvergleich.
 
@@ -102,7 +102,7 @@ just lint   # Prüft den Code mit Ruff
 app.py                  Streamlit-App (Oberfläche, Diagramme, Abschnitte I–IV)
 environment.yml         Conda-Umgebung
 trailstop/
-  data.py               ISIN-Prüfung, ISIN → Ticker (Yahoo-Suche, OpenFIGI), Kursdownload, CSV-Import
+  data.py               ISIN-/WKN-Prüfung, Kennung → Ticker (Yahoo-Suche, OpenFIGI), Kursdownload, CSV-Import
   stats.py              Volatilität, 52-Wochen-Hoch/-Tief, Drawdown-Episoden, Tages-Tupel (Schluss, Hoch, Tief)
   analytic.py           Formeln: Wurzel-T, Reflexionsprinzip, Lévy-Formel für nachlaufende Stops, Halbwertszeiten
   models.py             Pfadgeneratoren: Markov-Kette, stationärer Block-Bootstrap, GBM mit Brownscher Brücke
@@ -118,7 +118,7 @@ PLAN.md                 Ursprünglicher Umsetzungsplan
 ## Datenquellen
 
 - **Yahoo Finance** (über [yfinance](https://github.com/ranaroussi/yfinance)) für tägliche OHLC-Kurse, um Ausschüttungen bereinigt.
-- **OpenFIGI** und Yahoo-Suche, um eine ISIN den Börsentickern zuzuordnen.
+- **OpenFIGI** und Yahoo-Suche, um eine ISIN oder WKN den Börsentickern zuzuordnen.
 
 Beide sind kostenlos und brauchen keinen API-Schlüssel, können aber gedrosselt oder lückenhaft sein. Scheitert die Suche, den Ticker manuell eingeben oder eine CSV hochladen.
 

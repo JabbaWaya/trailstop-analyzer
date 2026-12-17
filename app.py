@@ -1,4 +1,4 @@
-"""Streamlit-App: Trailing-Stop-Risikoanalyse per ISIN.
+"""Streamlit-App: Trailing-Stop-Risikoanalyse per ISIN oder WKN.
 
 Start:  uv run --locked streamlit run app.py
 """
@@ -10,7 +10,13 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from trailstop import analytic as an
-from trailstop.data import is_valid_isin, load_csv, load_yahoo, resolve_isin
+from trailstop.data import (
+    is_valid_isin,
+    is_valid_wkn,
+    load_csv,
+    load_yahoo,
+    resolve_identifier,
+)
 from trailstop.engine import evaluate
 from trailstop.models import (
     fit_markov,
@@ -39,9 +45,9 @@ st.set_page_config(page_title="Trailing-Stop-Analyse", page_icon="📉", layout=
 
 
 # ------------------------------------------------------------------ Caching
-@st.cache_data(ttl=6 * 3600, show_spinner="ISIN wird aufgelöst …")
-def cached_resolve(isin: str) -> list[tuple[str, str]]:
-    return [(c.symbol, c.label) for c in resolve_isin(isin)]
+@st.cache_data(ttl=6 * 3600, show_spinner="Wertpapier wird aufgelöst …")
+def cached_resolve(identifier: str) -> list[tuple[str, str]]:
+    return [(c.symbol, c.label) for c in resolve_identifier(identifier)]
 
 
 @st.cache_data(ttl=3600, show_spinner="Kursdaten werden geladen …")
@@ -77,15 +83,15 @@ def plot(fig: go.Figure, height: int = 380):
 # ------------------------------------------------------------------ Sidebar
 with st.sidebar:
     st.header("Eingaben")
-    isin = st.text_input("ISIN", value="IE00B4L5YC18").strip().upper()
+    identifier = st.text_input("ISIN oder WKN", value="IE00B4L5YC18").strip().upper()
     upload = st.file_uploader("…oder Kurs-CSV hochladen (Datum, Open, High, Low, Close)", type=["csv", "txt"])
 
     symbols: list[str] = []  # gewählter Ticker zuerst, danach Ausweich-Ticker
     if upload is None:
-        if not is_valid_isin(isin):
-            st.error("Ungültige ISIN (Format/Prüfziffer).")
+        if not (is_valid_isin(identifier) or is_valid_wkn(identifier)):
+            st.error("Ungültige ISIN (Format/Prüfziffer) oder WKN (6 alphanumerische Zeichen).")
             st.stop()
-        candidates = cached_resolve(isin)
+        candidates = cached_resolve(identifier)
         manual = st.text_input("Ticker manuell (optional, Yahoo-Format, z. B. EUNM.DE)", value="").strip()
         if manual:
             symbols = [manual]
@@ -95,7 +101,7 @@ with st.sidebar:
             i = labels.index(choice)
             symbols = [s for s, _ in candidates[i:]] + [s for s, _ in candidates[:i]]
         else:
-            st.error("Kein Ticker zur ISIN gefunden – bitte Ticker manuell eingeben oder CSV hochladen.")
+            st.error("Kein Ticker zu dieser Kennung gefunden – bitte Ticker manuell eingeben oder CSV hochladen.")
             st.stop()
 
     st.divider()
@@ -165,7 +171,12 @@ alpha = 1 - confidence
 
 # ------------------------------------------------------------------ Kopf
 st.title("Trailing-Stop-Risikoanalyse")
-st.caption(f"{name} · ISIN {isin if upload is None else '–'} · Quelle: {source} · "
+identifier_label = (
+    f"{'ISIN' if is_valid_isin(identifier) else 'WKN'} {identifier}"
+    if upload is None
+    else "ISIN –"
+)
+st.caption(f"{name} · {identifier_label} · Quelle: {source} · "
            f"Stand {stats.date:%d.%m.%Y} · Modellhistorie ab {stats.history_start:%d.%m.%Y} ({stats.n_days} Tage)")
 
 if not stats.has_intraday:
@@ -269,7 +280,7 @@ st.dataframe(distance_display, hide_index=True, width="stretch")
 st.download_button(
     "TLDR-Tabelle als CSV herunterladen",
     distance_results.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
-    file_name=f"trailing_stop_{isin}.csv",
+    file_name=f"trailing_stop_{identifier}.csv",
     mime="text/csv",
 )
 

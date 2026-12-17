@@ -22,11 +22,11 @@ erforderlich. Eine lokale CSV-Datei kann auch ohne Kursabruf verwendet werden.
 
 In der Seitenleiste gibt es drei Wege, Kursdaten zu laden:
 
-- **ISIN:** eingeben und bei mehreren Treffern den Börsenplatz auswählen. Falls ein
-  Listing keine ausreichenden Daten liefert, versucht die App weitere Treffer.
+- **ISIN oder WKN:** eingeben und bei mehreren Treffern den Börsenplatz auswählen.
+  Falls ein Listing keine ausreichenden Daten liefert, versucht die App weitere Treffer.
 - **Ticker manuell:** ein Yahoo-Finance-Symbol eingeben, wenn die automatische
   Zuordnung nicht passt (zum Beispiel `EUNM.DE`).
-- **CSV-Datei:** hochladen, um eigene Kursdaten statt der ISIN-Suche zu verwenden.
+- **CSV-Datei:** hochladen, um eigene Kursdaten statt der Kennungssuche zu verwenden.
 
 Es werden mindestens 120 Handelstage benötigt. CSV-Dateien brauchen eine Datums-
 und eine Schlusskursspalte. Eröffnung, Hoch und Tief werden dringend empfohlen:

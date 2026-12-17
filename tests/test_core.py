@@ -1,6 +1,7 @@
 import math
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -9,7 +10,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from trailstop import analytic as an
-from trailstop.data import is_valid_isin, load_csv
+from trailstop.data import (
+    _openfigi,
+    is_valid_isin,
+    is_valid_wkn,
+    load_csv,
+    resolve_identifier,
+)
 from trailstop.engine import evaluate
 from trailstop.models import (
     Paths,
@@ -34,6 +41,40 @@ def test_isin_checksum():
     assert is_valid_isin("IE00B4L5YC18")
     assert is_valid_isin("US0378331005")
     assert not is_valid_isin("IE00B4L5YC19")
+
+
+def test_wkn_format():
+    assert is_valid_wkn("A0Q4DC")
+    assert is_valid_wkn("965515")
+    assert not is_valid_wkn("A0Q4D")
+    assert not is_valid_wkn("A0Q4DÇ")
+
+
+def test_openfigi_uses_wkn_identifier_type():
+    from unittest.mock import Mock
+
+    response = Mock()
+    response.json.return_value = [{"data": [{"ticker": "SAP", "exchCode": "GY", "name": "SAP SE"}]}]
+    with patch("trailstop.data.requests.post", return_value=response) as post:
+        candidates = _openfigi("A0Q4DC", "ID_WERTPAPIER")
+
+    assert post.call_args.kwargs["json"] == [{"idType": "ID_WERTPAPIER", "idValue": "A0Q4DC"}]
+    assert [candidate.symbol for candidate in candidates] == ["SAP.DE"]
+
+
+def test_resolve_identifier_routes_wkn_to_openfigi():
+    with (
+        patch("trailstop.data._yahoo_search", return_value=[]),
+        patch("trailstop.data._openfigi", return_value=[]) as openfigi,
+    ):
+        resolve_identifier(" a0q4dc ")
+
+    openfigi.assert_called_once_with("A0Q4DC", "ID_WERTPAPIER")
+
+
+def test_resolve_identifier_rejects_invalid_input():
+    with pytest.raises(ValueError, match="gültige ISIN oder eine sechsstellige WKN"):
+        resolve_identifier("ABC")
 
 
 def test_reflection_z():
